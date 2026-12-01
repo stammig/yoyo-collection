@@ -1991,7 +1991,6 @@ button.tw-day:hover { background: var(--accent-mid); }
 /* ============================================================
    Audit — the Ledger filtered to yoyos missing key details (audit.js)
    ============================================================ */
-.audit-count { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; margin-left: 4px; border-radius: 999px; background: var(--gold); color: #fff; font-size: 0.68rem; font-weight: 700; font-family: var(--font); }
 .audit-view { display: flex; justify-content: space-between; align-items: center; gap: 14px; width: 100%; }
 .audit-view.active { font-weight: 650; color: var(--accent-deep); }
 .audit-view:disabled { opacity: 0.45; cursor: default; }
@@ -2007,4 +2006,4 @@ button.tw-day:hover { background: var(--accent-mid); }
 .data-table td.audit-gap:empty::after { content: "—"; color: var(--gold-deep); opacity: 0.6; }
 .data-table td.audit-missing { white-space: normal; min-width: 150px; max-width: 280px; }
 .audit-tag { display: inline-block; margin: 1px 4px 1px 0; background: color-mix(in srgb, var(--gold) 20%, transparent); color: var(--gold-deep); font-weight: 600; cursor: help; }
-.insight-note.audit-note { justify-content: space-between; flex-wrap: wrap; }
+.insight-note.audit-note { flex-direction: column; align-items: flex-start; gap: 10px; }

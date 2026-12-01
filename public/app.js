@@ -4116,7 +4116,6 @@ function renderInsights() {
   wireRoulette(wrap);
   wireGeometryMap(wrap);
   wireThrowInsights(wrap);
-  wrap.querySelector('[data-audit-open]')?.addEventListener('click', () => enterAudit());
 }
 
 // ---- Insurance catalog (owner only) ----

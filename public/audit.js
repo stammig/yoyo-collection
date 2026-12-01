@@ -131,11 +131,10 @@ function renderAuditBar() {
   if (!bar) return;
   if (!isOwnerState) { bar.classList.add('hidden'); if (filters.audit) filters.audit = ''; return; }
   const s = auditSummary();
-  // The menu is rebuilt while closed, so its counts and tick follow every edit.
-  const panel = document.getElementById('collectionViewsPanel');
-  if (panel && panel.classList.contains('hidden')) buildViewsPanel('collection');
-  const viewsBtn = document.getElementById('collectionViewsBtn');
-  if (viewsBtn) viewsBtn.innerHTML = `Views ▾${s.any ? ` <span class="audit-count" title="${s.any} of ${s.total} yoyos are missing details">${s.any}</span>` : ''}`;
+  // The menu is rebuilt on every render — open or closed — so its counts and
+  // tick always match the table. (A chip in the bar can be clicked while the
+  // menu is still open; skipping the rebuild then left the old tick showing.)
+  buildViewsPanel('collection');
 
   bar.classList.toggle('hidden', !filters.audit);
   if (!filters.audit) return;
@@ -173,15 +172,22 @@ function auditViewsHTML() {
 function auditTagsHTML(missing) {
   return missing.map((k) => `<span class="tag audit-tag" title="${esc(AUDIT_FIELD[k]?.why || '')}">${esc(auditLabel(k))}</span>`).join('');
 }
-// A line on Insights (owner only) when gaps are skewing its numbers.
+// A note on Insights (owner only) while gaps are skewing its numbers: how many
+// yoyos each Audit view would list, each one a button that opens that view.
 function auditNoteHTML() {
   if (!isOwnerState) return '';
   const s = auditSummary();
   if (!s.any) return '';
-  const unpriced = s.groups.pricing, specs = s.groups.specs;
-  const parts = [];
-  if (unpriced) parts.push(`${unpriced} without a price`);
-  if (specs) parts.push(`${specs} without full specs`);
-  return `<div class="insight-note audit-note"><span>${s.any} of ${s.total} yoyos are missing details${parts.length ? ` (${parts.join(', ')})` : ''}, so the figures below leave them out where a value is blank.</span>` +
-    `<button type="button" class="btn btn-ghost btn-sm" data-audit-open>Review in Audit</button></div>`;
+  const chip = (scope, label, n) =>
+    `<button type="button" class="maker-chip" data-audit-open="${scope}" title="Review in Audit">${esc(label)} <span class="audit-n">${n}</span></button>`;
+  return `<div class="insight-note audit-note">
+      <span>Some yoyos are missing details, and the figures below leave a yoyo out wherever a value it needs is blank. Review what’s missing in Audit:</span>
+      <div class="audit-chips">${AUDIT_GROUPS.filter((g) => s.groups[g.key]).map((g) => chip(g.key, g.label, s.groups[g.key])).join('')}${chip('any', 'All gaps', s.any)}</div>
+    </div>`;
 }
+
+// Any "review in Audit" control, wherever it is rendered, opens that view.
+document.addEventListener('click', (e) => {
+  const el = e.target.closest ? e.target.closest('[data-audit-open]') : null;
+  if (el) enterAudit(el.dataset.auditOpen || 'any');
+});
