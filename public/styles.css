@@ -1987,3 +1987,24 @@ button.tw-day:hover { background: var(--accent-mid); }
   .throw-weeks { grid-template-rows: repeat(7, 13px); grid-auto-columns: minmax(13px, 1fr); }
 }
 .tl-link { display: inline-block; margin-top: 3px; font-size: 0.78rem; color: var(--muted); word-break: break-all; }
+
+/* ============================================================
+   Audit — the Ledger filtered to yoyos missing key details (audit.js)
+   ============================================================ */
+.audit-count { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; margin-left: 4px; border-radius: 999px; background: var(--gold); color: #fff; font-size: 0.68rem; font-weight: 700; font-family: var(--font); }
+.audit-view { display: flex; justify-content: space-between; align-items: center; gap: 14px; width: 100%; }
+.audit-view.active { font-weight: 650; color: var(--accent-deep); }
+.audit-view:disabled { opacity: 0.45; cursor: default; }
+.audit-views-sep { height: 1px; background: var(--separator); margin: 6px 0; }
+.audit-bar { margin: 14px 0 6px; padding: 14px 16px; border: 1px solid var(--separator); border-radius: var(--radius); background: var(--surface-2); display: grid; gap: 10px; }
+.audit-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 0.92rem; }
+.audit-pct { margin-left: 10px; color: var(--muted); font-size: 0.82rem; font-variant-numeric: tabular-nums; }
+.audit-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.audit-chips .maker-chip:disabled { opacity: 0.45; cursor: default; }
+.audit-n { margin-left: 4px; opacity: 0.7; font-variant-numeric: tabular-nums; }
+.audit-hint { margin: 0; }
+.data-table td.audit-gap { background: color-mix(in srgb, var(--gold) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 45%, transparent); }
+.data-table td.audit-gap:empty::after { content: "—"; color: var(--gold-deep); opacity: 0.6; }
+.data-table td.audit-missing { white-space: normal; min-width: 150px; max-width: 280px; }
+.audit-tag { display: inline-block; margin: 1px 4px 1px 0; background: color-mix(in srgb, var(--gold) 20%, transparent); color: var(--gold-deep); font-weight: 600; cursor: help; }
+.insight-note.audit-note { justify-content: space-between; flex-wrap: wrap; }

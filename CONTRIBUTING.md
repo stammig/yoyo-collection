@@ -21,7 +21,8 @@ No build step — the front end is plain HTML/CSS/JS in `public/`.
 - `unzip.js` — streaming zip reader used by Restore
 - `schema.sql` — database schema
 - `public/` — the front end (`index.html`, `app.js`, `styles.css`; `events.js`
-  holds the event log's UI and loads before `app.js`)
+  holds the event log's UI and `audit.js` the Audit views' rules, both loaded
+  before `app.js`)
 
 ## Guidelines
 - **Match the surrounding style.** Vanilla JS, no framework, no transpiler.

@@ -139,6 +139,27 @@ changes app behavior gets an entry — newest first.
   - Each composition keeps its own color in the donut, even when another is
     missing from the collection.
 
+## 2026-12-01
+- **Audit.** The Ledger's **Views** menu now opens with built-in Audit views
+  (owner-only) that list the yoyos missing key details, with a count beside
+  each and a total on the Views button. Insights skips a yoyo wherever a value
+  it needs is blank, so gaps make its totals and averages smaller than they
+  should be; an Insights note now says how many yoyos that affects and links
+  to the Audit.
+  - Checked details: **Overview** (brand, model, color, composition, body
+    material, condition), **Specs** (weight, diameter, width, gap, bearing,
+    response), **Pricing** (retail, paid), **Acquisition** (purchase date,
+    seller, release) and a **Photo**. Condition isn't expected until a yoyo is
+    in hand, and an ETA only while it's on order. Sold yoyos aren't audited.
+  - Pick one group or all of them. A **Missing** column names each gap, the
+    empty cells are highlighted, and the list sorts by most gaps first.
+  - Fill gaps in place: double-click a highlighted cell, or use Edit cells. A
+    yoyo leaves the list once nothing is missing. Unlike a saved view, an
+    Audit view doesn't replace your columns or sort: **Done** puts the Ledger
+    back as it was.
+  - Purchase date and seller are now editable in the Ledger like the other
+    cells (the date with a date picker).
+
 ## 2026-11-13
 - **Fixes from the Phase 1 review.**
   - CSV export now also escapes cells like `-2+3+cmd|…` that start like a
