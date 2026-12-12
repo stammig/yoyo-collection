@@ -4891,6 +4891,7 @@ function syncDesignSeg() {
 function applyDesign(d) {
   document.documentElement.dataset.design = d;
   try { localStorage.setItem('yoyoDesign', d); } catch { /* ignore */ }
+  setDesignIcon(d); // boot.js
   syncDesignSeg();
 }
 document.querySelectorAll('#designSeg .seg-btn').forEach((b) =>
