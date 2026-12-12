@@ -1368,7 +1368,10 @@ app.post('/api/yoyos/:id/spin', uploadSpinFrames.array('frames', MAX_SPIN_FRAMES
 // route above, just delivered in a single file and unpacked here.
 app.post('/api/yoyos/:id/spin-archive', uploadSpinArchive.single('archive'), async (req, res) => {
   const archive = req.file;
-  const dropArchive = () => { if (archive) fs.rm(path.join(UPLOAD_DIR, archive.filename), { force: true }, () => {}); };
+  // The zip and any frames we refuse are removed synchronously, before the
+  // response goes out: a client that lists uploads/ the moment it gets a 400
+  // (the tests do) must not catch a rejected file still on disk.
+  const dropArchive = () => { if (archive) fs.rmSync(path.join(UPLOAD_DIR, archive.filename), { force: true }); };
 
   const yoyo = db.prepare('SELECT id FROM yoyos WHERE id = ? AND deleted_at IS NULL').get(req.params.id);
   if (!yoyo) { dropArchive(); return res.status(404).json({ error: 'Not found' }); }
@@ -1380,12 +1383,11 @@ app.post('/api/yoyos/:id/spin-archive', uploadSpinArchive.single('archive'), asy
   } catch (err) {
     dropArchive();
     return res.status(400).json({ error: err.message });
-  } finally {
-    fs.rm(path.join(UPLOAD_DIR, archive.filename), { force: true }, () => {});
   }
+  dropArchive();
 
   if (files.length < 2) {
-    files.forEach((f) => fs.rm(path.join(UPLOAD_DIR, f.filename), { force: true }, () => {}));
+    files.forEach((f) => fs.rmSync(path.join(UPLOAD_DIR, f.filename), { force: true }));
     return res.status(400).json({ error: 'That archive held fewer than 2 images — a 360 spin needs a frame sequence.' });
   }
 
