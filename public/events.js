@@ -554,7 +554,15 @@ const EVENT_TYPES = {
   autograph: { label: 'Autographed', icon: 'edit', group: 'Provenance', fields: [['by', 'Signed by', 'suggest'], ['where', 'Where']] },
   history: { label: 'History (before you owned it)', icon: 'clock', group: 'Provenance', fields: [['from', 'Source']] },
   note: { label: 'Note', icon: 'edit', group: 'Provenance', fields: [] },
+  // written by Audit's "Find missing details" when values are stored; can also be logged by hand
+  source: { label: 'Details found online', icon: 'clock', group: 'Provenance', fields: [['url', 'Link'], ['found', 'What it gave']] },
 };
+// A link an event may carry (data.url), only when it is a web address.
+function eventLink(e) {
+  const u = String(e?.data?.url || '');
+  return /^https?:\/\//i.test(u) ? u : '';
+}
+const linkHost = (u) => { try { return new URL(u).host.replace(/^www\./, ''); } catch { return u; } };
 function eventIcon(type) {
   const name = EVENT_TYPES[type]?.icon || 'clock';
   return name === 'star' ? SVG.star : name === 'edit' ? SVG.edit : EV_SVG[name];
@@ -576,6 +584,7 @@ function eventText(e) {
     };
     case 'autograph': return { title: d.by ? `Autographed by ${d.by}` : 'Autographed', detail: others(['by']).join(' · ') };
     case 'history': return { title: 'History', detail: others([]).join(' · ') };
+    case 'source': return { title: eventLink(e) ? `Details from ${linkHost(eventLink(e))}` : 'Details found online', detail: [d.found, ...others(['url', 'found'])].filter(Boolean).join(' · ') };
     case 'bearing': return { title: 'Bearing replaced', detail: [d.bearing, d.size ? `Size ${String(d.size).replace(/^size\s*/i, '')}` : '', ...others(['bearing', 'size'])].filter(Boolean).join(' · ') };
     default:
       return { title: meta ? meta.label : `Other · ${e.type}`, detail: others([]).join(' · ') };
@@ -599,7 +608,7 @@ function timelineEntries(y) {
     }
     const t = eventText(e);
     out.push({
-      day: e.occurred_on, at: e.created_at, icon: eventIcon(e.type), title: t.title, detail: t.detail, note: e.note,
+      day: e.occurred_on, at: e.created_at, icon: eventIcon(e.type), title: t.title, detail: t.detail, note: e.note, link: eventLink(e),
       date: formatDay(e.occurred_on, e.data?.precision), cls: e.type === 'contest' || e.type === 'milestone' ? 'tl-feature' : '', ev: e,
     });
   }
@@ -625,7 +634,8 @@ function renderTimeline(y) {
         <span class="tl-icon">${r.icon}</span>
         <div class="tl-body"><div class="tl-title">${esc(r.title)}</div>
           ${r.detail ? `<div class="tl-detail">${esc(r.detail)}</div>` : ''}
-          ${r.note ? `<div class="tl-note">${esc(r.note)}</div>` : ''}</div>
+          ${r.note ? `<div class="tl-note">${esc(r.note)}</div>` : ''}
+          ${r.link ? `<a class="tl-link" href="${esc(r.link)}" target="_blank" rel="noopener noreferrer">${esc(r.link.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, ''))}</a>` : ''}</div>
         <span class="tl-date">${esc(r.date)}</span>
         ${r.ev && canEditState ? `<span class="tl-acts">
           <button type="button" class="icon-btn" data-ev-edit="${esc(r.ev.uuid)}" title="Edit" aria-label="Edit">${SVG.edit}</button>

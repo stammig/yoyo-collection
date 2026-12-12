@@ -1766,3 +1766,4 @@ button.tw-day:hover { background: var(--accent-mid); }
   .throw-cal-layout { grid-template-columns: 1fr; }
   .throw-weeks { grid-template-rows: repeat(7, 13px); grid-auto-columns: minmax(13px, 1fr); }
 }
+.tl-link { display: inline-block; margin-top: 3px; font-size: 0.78rem; color: var(--muted); word-break: break-all; }
