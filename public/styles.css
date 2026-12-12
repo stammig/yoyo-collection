@@ -1732,3 +1732,7 @@ body.read-only #saleSelectBtn { display: none !important; }
 .fill-progress.indeterminate > div { width: 35% !important; animation: fillSlide 1.4s ease-in-out infinite; }
 @keyframes fillSlide { 0% { margin-left: -35%; } 100% { margin-left: 100%; } }
 @media (prefers-reduced-motion: reduce) { .fill-spinner, .fill-progress.indeterminate > div { animation: none; } .fill-progress.indeterminate > div { width: 100% !important; opacity: 0.4; } }
+
+.fill-table input.fill-override { width: 100%; min-width: 110px; font-size: 0.82rem; padding: 4px 8px; }
+.fill-table th.fill-th-over { white-space: nowrap; }
+.fill-foot-opts { display: inline-flex; align-items: center; gap: 8px; font-size: 0.82rem; }

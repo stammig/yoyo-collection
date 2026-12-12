@@ -344,32 +344,45 @@ async function openFillModal() {
       const head = r.id !== lastId ? `<tr class="fill-yoyo"><td colspan="5">${esc([r.brand, r.model].join(' '))}<small>${esc(r.color || '')}</small>
           ${r.match_url ? `<small><a href="${esc(r.match_url)}" target="_blank" rel="noopener noreferrer">${esc(r.match_title || host(r.match_url))} · ${esc(host(r.match_url))}</a></small>` : ''}</td></tr>` : '';
       lastId = r.id;
+      const unit = f.key === 'weight_g' ? 'g' : f.key.endsWith('_mm') ? 'mm' : f.key === 'retail' ? '$' : '';
       return head + `<tr class="${already ? 'skip' : ''}">
         <td><input type="checkbox" data-row="${i}" ${row.on ? 'checked' : ''} ${already ? 'disabled' : ''}></td>
         <td>${esc(f.label)}</td>
-        <td class="fill-found">${esc(f.display)}${already ? ' <span class="hint">already filled in</span>' : ''}</td>
+        <td class="fill-found">${esc(f.display)}${already ? ` <span class="hint">already ${esc(String(row.y?.[f.key] ?? ''))}</span>` : ''}</td>
+        <td><input type="text" class="fill-override" data-over="${i}" placeholder="${unit ? `or type a value (${unit})` : 'or type a value'}" aria-label="Value to store instead of ${esc(f.display)}"></td>
         <td class="fill-src"><a href="${esc(f.source)}" target="_blank" rel="noopener noreferrer" title="${esc(f.snippet || '')}">${esc(host(f.source))}</a></td>
         <td><span class="tag ${f.confidence === 'sure' ? 'fill-sure' : 'fill-check'}" title="${f.confidence === 'sure' ? 'An exact match with no disagreeing source' : 'A looser match, or sources disagree: check the link first'}">${f.confidence}</span></td>
       </tr>`;
     };
     body.innerHTML = `
       <div class="fill-select">
-        <span><strong>${rows.length}</strong> value${rows.length === 1 ? '' : 's'} found for <strong>${new Set(rows.map((x) => x.r.id)).size}</strong> yoyos. Tick what to store.</span>
+        <span><strong>${rows.length}</strong> value${rows.length === 1 ? '' : 's'} found for <strong>${new Set(rows.map((x) => x.r.id)).size}</strong> yoyos. Tick what to store, or type your own value after checking the link.</span>
         <span class="spacer"></span>
         <span class="hint">Select:</span>
         <button type="button" class="btn btn-ghost btn-sm" data-sel="sure">Sure only</button>
         <button type="button" class="btn btn-ghost btn-sm" data-sel="all">All</button>
         <button type="button" class="btn btn-ghost btn-sm" data-sel="none">None</button>
       </div>
-      <table class="fill-table"><thead><tr><th></th><th>Detail</th><th>Found</th><th>Source</th><th></th></tr></thead>
+      <table class="fill-table"><thead><tr><th></th><th>Detail</th><th>Found</th><th class="fill-th-over">Use instead</th><th>Source</th><th></th></tr></thead>
         <tbody>${rows.map(tr).join('')}</tbody></table>
       ${unmatched.length || nothingNew.length ? `<details class="fill-sources"><summary>Not found: ${unmatched.length + nothingNew.length} yoyo${unmatched.length + nothingNew.length === 1 ? '' : 's'}</summary>
         ${unmatched.length ? `<p class="hint">No listing matched: ${esc(unmatched.map((r) => `${r.brand} ${r.model}`).join(', '))}. A product link in the Seller field, or in “Extra pages”, lets the next search read it directly.</p>` : ''}
         ${nothingNew.length ? `<p class="hint">Matched, but the page had nothing the yoyo was missing: ${esc(nothingNew.map((r) => `${r.brand} ${r.model}`).join(', '))}.</p>` : ''}</details>` : ''}
       <p class="login-error hidden" id="fillError"></p>`;
-    foot.innerHTML = `<button type="button" class="btn btn-ghost" data-act="again">Search again</button><span class="spacer"></span>
+    foot.innerHTML = `<button type="button" class="btn btn-ghost" data-act="again">Search again</button>
+      ${typeof EVENT_TYPES !== 'undefined' ? '<label class="switch fill-foot-opts" title="Adds a “Details found online” entry with the link to each yoyo’s timeline"><input type="checkbox" id="fillLogSources" checked><span class="track"></span><span class="switch-label">Log the sources in each yoyo’s timeline</span></label>' : ''}
+      <span class="spacer"></span>
       <button type="button" class="btn btn-primary" data-act="apply">Store selected</button>`;
     const boxes = () => [...body.querySelectorAll('input[data-row]')];
+    const overrideOf = (i) => (body.querySelector(`input[data-over="${i}"]`)?.value || '').trim();
+    // Typing a value of your own ticks the row (and re-enables one that was already filled in).
+    body.addEventListener('input', (e) => {
+      if (!e.target.matches('input[data-over]')) return;
+      const box = body.querySelector(`input[data-row="${e.target.dataset.over}"]`);
+      const v = e.target.value.trim();
+      if (v) { box.disabled = false; box.checked = true; } else if (rows[box.dataset.row].already) { box.checked = false; box.disabled = true; }
+      count();
+    });
     const count = () => { const n = boxes().filter((b) => b.checked).length; foot.querySelector('[data-act="apply"]').textContent = n ? `Store ${n} value${n === 1 ? '' : 's'}` : 'Store selected'; foot.querySelector('[data-act="apply"]').disabled = !n; };
     body.querySelectorAll('[data-sel]').forEach((b) => b.addEventListener('click', () => {
       for (const box of boxes()) if (!box.disabled) box.checked = b.dataset.sel === 'all' || (b.dataset.sel === 'sure' && rows[box.dataset.row].f.confidence === 'sure');
@@ -379,22 +392,44 @@ async function openFillModal() {
     count();
     foot.querySelector('[data-act="again"]').addEventListener('click', () => showSetup(st));
     foot.querySelector('[data-act="apply"]').addEventListener('click', async () => {
-      const picked = boxes().filter((b) => b.checked).map((b) => rows[b.dataset.row]);
-      const byId = new Map();
-      for (const { r, f } of picked) {
+      const picked = boxes().filter((b) => b.checked).map((b) => ({ ...rows[b.dataset.row], over: overrideOf(b.dataset.row) }));
+      const err = q('#fillError');
+      err.classList.add('hidden');
+      const byId = new Map();   // id -> field patch
+      const bySrc = new Map();  // id -> url -> [{label, value, over}] for the timeline entries
+      for (const { r, f, over } of picked) {
+        let value;
+        if (over) {
+          value = FILL_NUMERIC.has(f.key) ? Number(over.replace(/[^0-9.-]/g, '')) : over;
+          if (FILL_NUMERIC.has(f.key) && !Number.isFinite(value)) { err.textContent = `“${over}” is not a number (${f.label}).`; err.classList.remove('hidden'); return; }
+        } else value = FILL_NUMERIC.has(f.key) ? Number(f.value) : String(f.value);
         const patch = byId.get(r.id) || {};
-        patch[f.key] = FILL_NUMERIC.has(f.key) ? Number(f.value) : String(f.value);
+        patch[f.key] = value;
         byId.set(r.id, patch);
+        const srcs = bySrc.get(r.id) || new Map();
+        (srcs.get(f.source) || srcs.set(f.source, []).get(f.source)).push({ label: f.label, display: f.display, over });
+        bySrc.set(r.id, srcs);
       }
       const btn = foot.querySelector('[data-act="apply"]');
       btn.disabled = true;
-      const err = q('#fillError');
+      const logSources = q('#fillLogSources')?.checked;
       let stored = 0, failed = 0;
       for (const [id, patch] of byId) {
         try {
           await api(`/api/yoyos/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) });
           stored += Object.keys(patch).length;
-        } catch (e) { failed++; err.textContent = e.message; err.classList.remove('hidden'); }
+        } catch (e) { failed++; err.textContent = e.message; err.classList.remove('hidden'); continue; }
+        if (!logSources) continue;
+        // One timeline entry per source page: what it gave, with the link, dated today
+        // (a "source" event; the event log feature renders it with a clickable link).
+        for (const [url, items] of bySrc.get(id)) {
+          const found = items.map((it) => `${it.label} ${it.over ? `${it.over} (page said ${it.display})` : it.display}`).join(' · ');
+          const data = { url, found: found.slice(0, 200) };
+          const note = found.length > 200 ? found.slice(0, 1000) : '';
+          try {
+            await api(`/api/yoyos/${id}/events`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'source', occurred_on: localDay(), data, note }) });
+          } catch (e) { err.textContent = `Stored, but could not log the source: ${e.message}`; err.classList.remove('hidden'); }
+        }
       }
       await loadAll();
       toast(`Stored ${stored} value${stored === 1 ? '' : 's'} on ${byId.size - failed} yoyo${byId.size - failed === 1 ? '' : 's'}${failed ? `; ${failed} failed` : ''}.`, failed ? 'error' : 'ok');
