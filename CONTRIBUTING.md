@@ -18,7 +18,7 @@ No build step — the front end is plain HTML/CSS/JS in `public/`.
 - `carriers.js` — UPS / USPS / FedEx tracking lookups
 - `dates.js` — calendar-day normalization (see "Dates" below)
 - `events.js` — validation and id rules for the event log (throws, maintenance)
-- `unzip.js` — streaming zip reader used by Restore
+- `unzip.js` — streaming zip reader used by Restore and the 360° spin `.zip` upload
 - `schema.sql` — database schema
 - `public/` — the front end (`index.html`, `app.js`, `styles.css`; `events.js`
   holds the event log's UI and loads before `app.js`)

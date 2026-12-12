@@ -4215,7 +4215,15 @@ function openDetail(id, list) {
     `${esc(y.brand)} ${esc(y.model)}`.trim() +
     (y.favorite ? ` <span class="card-fav-inline">${SVG.star}</span>` : '');
   $('#detailBody').innerHTML = detailHTML(y);
-  wireLightbox($('#detailBody'));
+  // Every gallery entry opens the lightbox on the whole set, by index, so a
+  // spin or video reopens interactive rather than as the still the strip showed.
+  $('#detailBody').querySelectorAll('.detail-hero-media img[data-full]').forEach((img) =>
+    img.addEventListener('click', () => openLightbox(y.photos[0], y.photos))
+  );
+  $('#detailBody').querySelectorAll('.gallery-item').forEach((el) =>
+    el.addEventListener('click', () => openLightbox(y.photos[Number(el.dataset.mi)], y.photos))
+  );
+  wireSpins($('#detailBody'));
   wireVideoCards($('#detailBody'));
   wireDetailEvents(y); // throw panel, "Used today" / "Log event", and the timeline (events.js)
   // Quick actions in the hero (owner only)
@@ -4239,9 +4247,9 @@ function openDetail(id, list) {
 // custom fields, and the description.
 function detailHTML(y) {
   // ---- Hero summary (lead media + key facts) ----
-  const lead = y.photos[0]
-    ? `<img src="${esc(y.photos[0].thumbUrl || y.photos[0].url)}" data-full="${esc(y.photos[0].url)}" alt="" loading="lazy" data-fallback="${esc(y.photos[0].url)}" />`
-    : '<span class="placeholder"></span>';
+  // The lead is the one place a spin or video plays in the page itself; the
+  // rest of the gallery stays still until opened in the lightbox.
+  const lead = y.photos[0] ? mediaHTML(y.photos[0], 'detail-lead') : '<span class="placeholder"></span>';
 
   const chips = [];
   if (y.composition) chips.push(`<span class="tag clickable" data-filt="compositions:${esc(y.composition)}">${esc(fmtField('composition', y.composition))}</span>`);
@@ -4272,8 +4280,11 @@ function detailHTML(y) {
       <button class="hero-act" data-da="edit">${SVG.edit}<span>Edit</span></button>
     </div>` : '';
 
+  // An interactive lead needs room — a 360 is unusable at thumbnail size.
+  const leadKind = y.photos[0] ? y.photos[0].kind : 'photo';
+  const leadMotion = (leadKind === 'spin' || leadKind === 'video') ? ' motion' : '';
   const hero = `<div class="detail-hero">
-      <div class="detail-hero-media">${lead}</div>
+      <div class="detail-hero-media${leadMotion}">${lead}</div>
       <div class="detail-hero-info">
         ${(statusBadge || retiredBadge || chipHTML) ? `<div class="detail-hero-chips">${statusBadge}${retiredBadge}${chipHTML}</div>` : ''}
         ${priceRow}
@@ -4284,7 +4295,8 @@ function detailHTML(y) {
   // Remaining photos (the first is the hero lead).
   const rest = y.photos.slice(1);
   const gallery = rest.length
-    ? `<div class="detail-gallery">${rest.map((p) => `<img src="${esc(p.thumbUrl || p.url)}" data-full="${esc(p.url)}" alt="" loading="lazy" data-fallback="${esc(p.url)}" />`).join('')}</div>`
+    ? `<div class="detail-gallery">${rest.map((p, i) =>
+        `<button type="button" class="gallery-item" data-mi="${i + 1}">${mediaStillHTML(p)}</button>`).join('')}</div>`
     : '';
 
   // Pricing + status live in the hero, so omit those groups here.
@@ -4967,10 +4979,10 @@ function renderPhotoStrip(photos) {
     ? '<p class="hint photo-hint">Drag to reorder — the first photo is the cover.</p>' : '';
   photoStrip.innerHTML =
     photos.map((p, i) => `
-      <div class="photo-thumb" draggable="true" data-pid="${p.id}">
-        <img src="${esc(p.thumbUrl || p.url)}" alt="" data-full="${esc(p.url)}" draggable="false" loading="lazy" data-fallback="${esc(p.url)}" />
+      <div class="photo-thumb" draggable="true" data-pid="${p.id}" data-mi="${i}">
+        ${mediaStillHTML(p)}
         ${i === 0 ? '<span class="cover-badge">Cover</span>' : ''}
-        <button type="button" class="photo-del" data-photo="${p.id}" title="Remove photo">✕</button>
+        <button type="button" class="photo-del" data-photo="${p.id}" title="${p.kind === 'spin' ? 'Remove 360 spin (all frames)' : p.kind === 'video' ? 'Remove video' : 'Remove photo'}">✕</button>
         <div class="photo-move">
           <button type="button" data-pmove="${p.id}:-1" ${i === 0 ? 'disabled' : ''} title="Move earlier">‹</button>
           <button type="button" data-pmove="${p.id}:1" ${i === photos.length - 1 ? 'disabled' : ''} title="Move later">›</button>
@@ -4987,7 +4999,9 @@ function renderPhotoStrip(photos) {
       movePhoto(pid, dir);
     })
   );
-  wireLightbox(photoStrip);
+  photoStrip.querySelectorAll('.photo-thumb img').forEach((img) =>
+    img.addEventListener('click', () => openLightbox(photos[Number(img.closest('.photo-thumb').dataset.mi)], photos))
+  );
   wirePhotoDragDrop();
 }
 
@@ -5413,6 +5427,123 @@ const dropzone = $('#dropzone');
 );
 dropzone.addEventListener('drop', (e) => { uploadFiles(e.dataTransfer.files); });
 
+// ---- 360 spin / video uploads ----
+// Both post to their own endpoint rather than the photo one, because a spin is
+// many files that form a single gallery item and a video needs a poster frame
+// alongside it.
+
+const isZip = (f) => /\.zip$/i.test(f.name) || /zip/i.test(f.type);
+
+async function uploadSpin(fileList) {
+  if (demoGuard()) return;
+  if (!editingId) { toast('Save the yoyo first, then add a 360 spin.', 'error'); return; }
+  const picked = [...(fileList || [])];
+
+  // A zip of the sequence goes up as one file and is unpacked server-side —
+  // turntable software usually hands you a folder, not 36 loose images.
+  const zip = picked.find(isZip);
+  if (zip) {
+    const fd = new FormData();
+    fd.append('archive', zip);
+    try {
+      toast('Unpacking the sequence…');
+      const updated = await api(`/api/yoyos/${editingId}/spin-archive`, { method: 'POST', body: fd });
+      renderPhotoStrip(updated.photos);
+      updateHero();
+      await loadAll();
+      const spin = updated.photos.find((p) => p.kind === 'spin');
+      toast(`360° spin added${spin ? ` — ${spin.frames.length} frames` : ''}.`);
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+    return;
+  }
+
+  // Sort numerically so spin_2 lands before spin_10 — the order the frames are
+  // sent in is the order the spin rotates.
+  const frames = picked
+    .filter((f) => f.type.startsWith('image/'))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+  if (frames.length < 2) { toast('Pick at least 2 frames, or a .zip of the sequence.', 'error'); return; }
+
+  const fd = new FormData();
+  for (const f of frames) fd.append('frames', f);
+  try {
+    toast(`Uploading ${frames.length} frames…`);
+    const updated = await api(`/api/yoyos/${editingId}/spin`, { method: 'POST', body: fd });
+    renderPhotoStrip(updated.photos);
+    updateHero();
+    await loadAll();
+    toast('360 spin added.');
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
+async function uploadVideo(file) {
+  if (demoGuard()) return;
+  if (!editingId) { toast('Save the yoyo first, then add a video.', 'error'); return; }
+  if (!file) return;
+
+  const poster = await posterFromVideo(file);
+  if (!poster) { toast('Could not read a frame from that video — try an .mp4 (H.264).', 'error'); return; }
+
+  const fd = new FormData();
+  fd.append('video', file);
+  fd.append('poster', poster, 'poster.jpg');
+  try {
+    const updated = await api(`/api/yoyos/${editingId}/video`, { method: 'POST', body: fd });
+    renderPhotoStrip(updated.photos);
+    updateHero();
+    await loadAll();
+    toast('Video added.');
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
+// Grabs a still out of a video in the browser, so the server needs no decoder
+// (no ffmpeg). Resolves null if the browser can't decode the file.
+function posterFromVideo(file) {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const v = document.createElement('video');
+    let settled = false;
+    const done = (blob) => {
+      if (settled) return;
+      settled = true;
+      URL.revokeObjectURL(url);
+      resolve(blob);
+    };
+    v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = url;
+    v.addEventListener('error', () => done(null));
+    v.addEventListener('loadeddata', () => {
+      // Nudge past 0 — plenty of encoders open on a blank or half-decoded frame.
+      v.currentTime = Math.min(0.1, (v.duration || 1) / 10);
+    });
+    v.addEventListener('seeked', () => {
+      const c = document.createElement('canvas');
+      c.width = v.videoWidth; c.height = v.videoHeight;
+      if (!c.width || !c.height) return done(null);
+      c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+      c.toBlob((b) => done(b), 'image/jpeg', 0.82);
+    }, { once: true });
+    // A codec the browser half-supports can stall without ever firing `error`.
+    setTimeout(() => done(null), 15000);
+  });
+}
+
+const spinInput = $('#spinInput');
+spinInput.addEventListener('change', async () => {
+  await uploadSpin(spinInput.files);
+  spinInput.value = '';
+});
+const videoInput = $('#videoInput');
+videoInput.addEventListener('change', async () => {
+  await uploadVideo(videoInput.files[0]);
+  videoInput.value = '';
+});
+
 async function deletePhoto(photoId) {
   try {
     await api(`/api/photos/${photoId}`, { method: 'DELETE' });
@@ -5487,6 +5618,102 @@ function wireVideoCards(root) {
       frame.setAttribute('frameborder', '0');
       card.classList.add('playing');
       btn.replaceWith(frame);
+    });
+  });
+}
+
+// ---- Media (360 spins, looping video) ----
+// The API hands every gallery entry a still `url`/`thumbUrl` whatever its kind,
+// so list views render plain <img> tags and never know spins or video exist.
+// Only the detail hero and the lightbox call into here.
+
+// A 360 spin: the frames preload, then a horizontal drag maps travel to frame
+// index. Roughly one element-width of drag makes one full rotation.
+function spinHTML(p, cls) {
+  return `<div class="spin-viewer ${cls || ''}" data-spin="${esc(JSON.stringify(p.frames))}"
+      tabindex="0" role="img" aria-label="360-degree view — drag, or use the arrow keys, to rotate">
+      <img src="${esc(p.frames[0])}" alt="" draggable="false" />
+      <span class="spin-badge">360°</span>
+      <span class="spin-hint">Drag to rotate</span>
+    </div>`;
+}
+
+function videoHTML(p, cls) {
+  // muted + playsinline are both required for iOS to autoplay at all.
+  return `<video class="media-video ${cls || ''}" src="${esc(p.videoUrl)}" poster="${esc(p.url)}"
+    autoplay loop muted playsinline preload="metadata"></video>`;
+}
+
+// Interactive rendering of one gallery entry, for the detail hero / lightbox.
+function mediaHTML(p, cls) {
+  if (p.kind === 'spin' && p.frames && p.frames.length > 1) return spinHTML(p, cls);
+  if (p.kind === 'video' && p.videoUrl) return videoHTML(p, cls);
+  return `<img src="${esc(p.thumbUrl || p.url)}" data-full="${esc(p.url)}" alt="" loading="lazy" data-fallback="${esc(p.url)}" />`;
+}
+
+// A still with a corner badge, for grid-like strips where a spin or video
+// shouldn't play but should be recognisable as one.
+function mediaStillHTML(p, extra = '') {
+  const badge = p.kind === 'spin' ? `<span class="media-badge">360° · ${p.frames ? p.frames.length : 0}</span>`
+    : p.kind === 'video' ? '<span class="media-badge">Video</span>' : '';
+  return `<img src="${esc(p.thumbUrl || p.url)}" alt="" loading="lazy" decoding="async" data-fallback="${esc(p.url)}" />${badge}${extra}`;
+}
+
+function wireSpins(root) {
+  root.querySelectorAll('.spin-viewer').forEach((el) => {
+    if (el.dataset.wired) return;
+    el.dataset.wired = '1';
+    let frames;
+    try { frames = JSON.parse(el.dataset.spin); } catch { return; }
+    if (!Array.isArray(frames) || frames.length < 2) return;
+
+    const img = el.querySelector('img');
+    // Warm the cache up front: swapping to an unloaded frame mid-drag is what
+    // makes a spin feel like it's stuttering rather than rotating.
+    frames.forEach((src) => { const pre = new Image(); pre.src = src; });
+
+    let idx = 0, dragging = false, lastX = 0, carry = 0;
+    const show = (i) => {
+      idx = ((i % frames.length) + frames.length) % frames.length;
+      img.src = frames[idx];
+    };
+    // Pixels of drag per frame — a full sweep of the element is one rotation,
+    // floored so a long sequence in a small box still tracks the finger.
+    const pxPerFrame = () => Math.max((el.clientWidth || 320) / frames.length, 3);
+
+    el.addEventListener('pointerdown', (e) => {
+      dragging = true; lastX = e.clientX; carry = 0;
+      el.classList.add('dragging', 'touched');
+      try { el.setPointerCapture(e.pointerId); } catch { /* not captureable */ }
+      e.preventDefault();
+    });
+    el.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      carry += e.clientX - lastX;
+      lastX = e.clientX;
+      const stepPx = pxPerFrame();
+      while (Math.abs(carry) >= stepPx) {
+        const dir = carry > 0 ? 1 : -1;
+        show(idx + dir);
+        carry -= dir * stepPx;
+      }
+    });
+    const stop = (e) => {
+      dragging = false;
+      el.classList.remove('dragging');
+      try { el.releasePointerCapture(e.pointerId); } catch { /* already released */ }
+    };
+    el.addEventListener('pointerup', stop);
+    el.addEventListener('pointercancel', stop);
+    el.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      // The detail modal steps to the previous/next yoyo on arrow keys. While
+      // the spin has focus the arrows mean "rotate", so keep them from bubbling
+      // up and navigating away mid-turn.
+      e.stopPropagation();
+      el.classList.add('touched');
+      show(idx + (e.key === 'ArrowRight' ? 1 : -1));
     });
   });
 }
@@ -5617,24 +5844,34 @@ $('#videoAddBtn').addEventListener('click', addVideo);
 );
 
 // ---- Lightbox ----
-// Shows one photo full size. `list` is the set it belongs to, for ←/→ and the
-// Previous/Next buttons, which wrap around at the ends.
+// Shows one gallery entry full size: a photo, a looping video, or a draggable
+// 360 spin. `list` is the set it belongs to, for ←/→ and the Previous/Next
+// buttons, which wrap around at the ends. Entries are gallery objects; a bare
+// URL is accepted too, for the plain-image callers.
 let lightboxList = [];
 let lightboxAt = 0;
 let lightboxOpener = null;
-function openLightbox(url, list = [url]) {
-  lightboxList = list;
-  lightboxAt = Math.max(0, list.indexOf(url));
+const lightboxEntry = (m) => (typeof m === 'string' ? { kind: 'photo', url: m } : m);
+function openLightbox(media, list = [media]) {
+  const item = lightboxEntry(media);
+  lightboxList = list.map(lightboxEntry);
+  lightboxAt = Math.max(0, lightboxList.findIndex((p) => p === item || (p.url && p.url === item.url)));
   lightboxOpener = document.activeElement;
-  showLightboxPhoto();
+  showLightboxItem();
   $('#lightbox').classList.remove('hidden');
   $('#lightboxClose').focus({ preventScroll: true });
 }
-function showLightboxPhoto() {
+function showLightboxItem() {
+  const item = lightboxList[lightboxAt];
   const many = lightboxList.length > 1;
   const place = `${lightboxAt + 1} of ${lightboxList.length}`;
-  $('#lightboxImg').src = lightboxList[lightboxAt];
-  $('#lightboxImg').alt = many ? `Photo ${place}` : 'Photo';
+  const body = $('#lightboxBody');
+  body.innerHTML = item.kind === 'spin' && item.frames && item.frames.length > 1
+    ? spinHTML(item, 'spin-lightbox')
+    : item.kind === 'video' && item.videoUrl
+      ? `<video class="media-video" src="${esc(item.videoUrl)}" poster="${esc(item.url)}" autoplay loop muted playsinline controls></video>`
+      : `<img src="${esc(item.url)}" alt="${many ? `Photo ${place}` : 'Photo'}" />`;
+  wireSpins(body);
   $('#lightboxCount').textContent = many ? place : '';
   for (const sel of ['#lightboxPrev', '#lightboxNext', '#lightboxCount']) $(sel).classList.toggle('hidden', !many);
 }
@@ -5642,11 +5879,12 @@ function lightboxStep(dir) {
   const n = lightboxList.length;
   if (n < 2) return;
   lightboxAt = (lightboxAt + dir + n) % n;
-  showLightboxPhoto();
+  showLightboxItem();
 }
 const lightboxOpen = () => !$('#lightbox').classList.contains('hidden');
 function closeLightbox() {
   $('#lightbox').classList.add('hidden');
+  $('#lightboxBody').innerHTML = ''; // stop playback / release frames
   focusIfVisible(lightboxOpener);
 }
 // Makes every full-size photo inside `root` open the lightbox on that set.
@@ -5656,8 +5894,12 @@ function wireLightbox(root) {
   imgs.forEach((img) => img.addEventListener('click', () => openLightbox(img.dataset.full, list)));
 }
 // Clicking anywhere on the lightbox (including the image) closes it, except on
-// Previous/Next.
-$('#lightbox').addEventListener('click', closeLightbox);
+// Previous/Next, a drag that started on a spin, or the video's own controls,
+// which would close it out from under you.
+$('#lightbox').addEventListener('click', (e) => {
+  if (e.target.closest('.spin-viewer, video')) return;
+  closeLightbox();
+});
 $('#lightboxPrev').addEventListener('click', (e) => { e.stopPropagation(); lightboxStep(-1); });
 $('#lightboxNext').addEventListener('click', (e) => { e.stopPropagation(); lightboxStep(1); });
 
@@ -5906,7 +6148,11 @@ document.addEventListener('keydown', (e) => {
   }
   const arrow = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
   // A photo open full size takes ←/→ for itself; the yoyo behind it stays put.
-  if (arrow && lightboxOpen()) { e.preventDefault(); lightboxStep(arrow); return; }
+  if (arrow && lightboxOpen()) {
+    // A focused video keeps the arrows for its own controls (seek).
+    if (document.activeElement?.closest?.('#lightbox video')) return;
+    e.preventDefault(); lightboxStep(arrow); return;
+  }
   // ←/→ steps through yoyos while the detail view is open (not while typing)
   const detailOpen = !$('#detailModal').classList.contains('hidden');
   if (detailOpen && arrow && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) {
