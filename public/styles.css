@@ -1743,3 +1743,9 @@ body.read-only #saleSelectBtn { display: none !important; }
 .fill-table th.fill-th-over { white-space: nowrap; }
 .fill-foot-opts { display: inline-flex; align-items: center; gap: 8px; font-size: 0.82rem; }
 
+
+/* ---- Insights · your collector type ---- */
+.collector-card { margin-bottom: 22px; }
+.collector-name { font-family: var(--font-heading); font-size: 1.5rem; letter-spacing: -0.02em; line-height: 1.15; margin: 2px 0 4px; }
+.collector-blurb { margin: 0 0 6px; font-size: 0.95rem; }
+.collector-why { margin: 0; }

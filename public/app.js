@@ -3110,6 +3110,58 @@ function yotdHTML(list) {
     </div>`;
 }
 
+// "Your collector type": the one habit the collection shows most clearly,
+// scored from what's recorded (prices, brands, release years, sales). Each
+// score is ~1 at the point where the habit is unmistakable; the best wins if
+// it clears 0.75, otherwise the card settles for a plain Collector. Owner only:
+// the telling signals (paid, % off) are stripped from the public view anyway.
+function releaseYear(s) { const m = String(s || '').match(/\b(19|20)\d\d\b/); return m ? Number(m[0]) : null; }
+function collectorType(owned, all) {
+  const n = owned.length;
+  if (n < 3) return null;
+  const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+  const pct = (x) => `${Math.round(x * 100)}%`;
+  const offs = owned.map((y) => y.percent_off).filter((v) => v != null);
+  const paids = owned.map((y) => y.paid).filter((v) => v != null);
+  const retails = owned.map((y) => y.retail).filter((v) => v != null);
+  const top = tallyTop(owned.filter((y) => y.brand), 'brand', 1)[0];
+  const brands = new Set(owned.map((y) => y.brand).filter(Boolean)).size;
+  const years = owned.map((y) => releaseYear(y.release_date)).filter(Boolean);
+  const vintage = years.filter((yr) => yr <= 2010).length;
+  const sold = all.filter(isSold).length;
+  const budget = retails.filter((v) => v < 40).length;
+  const types = [
+    { name: 'The Bargain Hunter', blurb: 'You never pay full price. The receipts prove it.',
+      score: offs.length >= 5 ? mean(offs) / 30 : 0, why: offs.length ? `${Math.round(mean(offs))}% off on average, across ${offs.length} priced yoyos` : '' },
+    { name: 'The Brand Loyalist', blurb: `When a maker earns your trust, you buy the lineup. ${top ? top.name : 'One brand'} has.`,
+      score: top ? top.count / n / 0.4 : 0, why: top ? `${top.count} of ${n} are ${top.name}` : '' },
+    { name: 'The Archivist', blurb: 'A good part of your shelf predates unresponsive play. You keep the history.',
+      score: years.length >= n * 0.4 ? vintage / years.length / 0.4 : 0, why: years.length ? `${pct(vintage / years.length)} of your dated yoyos came out before 2011` : '' },
+    { name: 'The Big Spender', blurb: 'Only the good stuff. Your average throw costs more than most people’s best one.',
+      score: paids.length >= 5 ? mean(paids) / 100 : 0, why: paids.length ? `${money0(mean(paids))} paid on average` : '' },
+    { name: 'The Flipper', blurb: 'Yoyos pass through your hands. Buy, throw, sell, repeat.',
+      score: all.length ? sold / all.length / 0.2 : 0, why: `${sold} sold out of ${all.length}` },
+    { name: 'The Explorer', blurb: 'A different maker for every mood. You’re sampling the whole scene.',
+      score: n >= 8 ? brands / n / 0.5 : 0, why: `${brands} brands across ${n} yoyos` },
+    { name: 'The Value Player', blurb: 'Plastic and budget metal get the job done. You throw them, you don’t frame them.',
+      score: retails.length >= 5 ? budget / retails.length / 0.6 : 0, why: retails.length ? `${pct(budget / retails.length)} list under $40` : '' },
+  ].sort((a, b) => b.score - a.score);
+  const [best, next] = types;
+  if (best.score < 0.75) return { name: 'The Collector', blurb: 'A bit of everything, and more on the way.', why: `${n} yoyos across ${brands} brands` };
+  return { ...best, runnerUp: next && next.score >= 0.75 ? next.name : '' };
+}
+function collectorTypeHTML(owned) {
+  if (!isOwnerState) return '';
+  const t = collectorType(owned, yoyos);
+  if (!t) return '';
+  const why = [t.why, t.runnerUp ? `Runner-up: ${t.runnerUp}` : ''].filter(Boolean).join(' · ');
+  return `<div class="insight-card collector-card"><h3>Your collector type</h3>
+      <div class="collector-name">${esc(t.name)}</div>
+      <p class="collector-blurb">${esc(t.blurb)}</p>
+      ${why ? `<p class="hint collector-why">${esc(why)}</p>` : ''}
+    </div>`;
+}
+
 function avgSpecsHTML(list) {
   const defs = [
     { key: 'weight_g', label: 'Avg weight', unit: ' g' },
@@ -3195,7 +3247,7 @@ function renderInsights() {
   const chartGrid = (compCard || priceCard) ? `<div class="chart-grid">${compCard}${priceCard}</div>` : '';
 
   const note = !admin ? `<div class="insight-note">${SVG.lock}<span>Log in to see value, savings, and spending insights.</span></div>` : '';
-  wrap.innerHTML = `${yotdHTML(owned)}<div class="metric-dials">${metrics}</div>${note}${auditNoteHTML()}${avgSpecsHTML(owned)}${standoutsHTML}${chartGrid}${brandChart}${spendChart}`;
+  wrap.innerHTML = `${yotdHTML(owned)}${collectorTypeHTML(owned)}<div class="metric-dials">${metrics}</div>${note}${auditNoteHTML()}${avgSpecsHTML(owned)}${standoutsHTML}${chartGrid}${brandChart}${spendChart}`;
   wrap.querySelectorAll('[data-arr]').forEach((el) => el.addEventListener('click', () => openDetail(Number(el.dataset.arr))));
 }
 
