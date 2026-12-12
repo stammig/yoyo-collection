@@ -1724,3 +1724,11 @@ body.read-only #saleSelectBtn { display: none !important; }
 .tag.fill-check { background: color-mix(in srgb, var(--gold) 22%, transparent); color: var(--gold); }
 .fill-h { font-size: 0.92rem; font-weight: 650; margin: 0 0 8px; }
 .fill-h .hint { font-weight: 400; }
+.fill-run-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.fill-run-head .fill-h { margin: 0; flex: 1; }
+.fill-elapsed { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 0.86rem; }
+.fill-spinner { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--surface-3); border-top-color: var(--accent); animation: fillSpin 0.9s linear infinite; flex: none; }
+@keyframes fillSpin { to { transform: rotate(360deg); } }
+.fill-progress.indeterminate > div { width: 35% !important; animation: fillSlide 1.4s ease-in-out infinite; }
+@keyframes fillSlide { 0% { margin-left: -35%; } 100% { margin-left: 100%; } }
+@media (prefers-reduced-motion: reduce) { .fill-spinner, .fill-progress.indeterminate > div { animation: none; } .fill-progress.indeterminate > div { width: 100% !important; opacity: 0.4; } }
