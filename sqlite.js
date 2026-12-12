@@ -146,6 +146,17 @@ export function migrate(database) {
 
   database.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_photos_uuid ON photos(uuid)');
 
+  // Media types beyond stills: a looped video, or a 360 spin stored as one row
+  // per frame. Existing rows are plain photos, which is exactly what the DEFAULT
+  // backfills them to, so this migration needs no data pass.
+  if (!photoCols.includes('kind')) {
+    database.exec("ALTER TABLE photos ADD COLUMN kind TEXT NOT NULL DEFAULT 'photo'");
+  }
+  if (!photoCols.includes('group_uuid')) {
+    database.exec('ALTER TABLE photos ADD COLUMN group_uuid TEXT');
+  }
+  database.exec('CREATE INDEX IF NOT EXISTS idx_photos_group ON photos(group_uuid)');
+
 
   // Monotonic revision cursor for sync: every server write stamps its row with
   // the next value of a global counter (settings.sync_rev), and clients pull
