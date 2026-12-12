@@ -1844,7 +1844,20 @@ const FILL_DIR = path.join(path.dirname(DB_PATH), 'fill-specs');
 const FILL_SCRIPT = path.join(__dirname, 'tools', 'fill-specs.mjs');
 const fillJob = { running: false, child: null, started: null, finished: null, total: 0, done: 0, current: '', log: [], results: null, error: '', options: null };
 
+// The last search's results live on disk (out/review.json), so they outlast a
+// restart: load them once when nothing is in memory and no search is running.
+function loadLastFillResults() {
+  if (fillJob.running || fillJob.results || fillJob.error) return;
+  const file = path.join(FILL_DIR, 'out', 'review.json');
+  if (!fs.existsSync(file)) return;
+  try {
+    fillJob.results = JSON.parse(fs.readFileSync(file, 'utf8'));
+    fillJob.finished ||= fillJob.results.generated || null;
+  } catch { /* unreadable: the next search rewrites it */ }
+}
+
 function fillStatus() {
+  loadLastFillResults();
   const { child, ...rest } = fillJob;
   return { ...rest, log: fillJob.log.slice(-40), available: fs.existsSync(FILL_SCRIPT) };
 }
@@ -1864,7 +1877,32 @@ app.get('/api/audit/fill/sources', (req, res) => {
     const r = spawnSync(process.execPath, [FILL_SCRIPT, '--sources'], { encoding: 'utf8', timeout: 15000 });
     try { fillSourcesCache = JSON.parse(r.stdout); } catch { return res.status(500).json({ error: 'Could not read the source list.' }); }
   }
-  res.json({ ...fillSourcesCache, available: true });
+  res.json({ ...fillSourcesCache, available: true, cache: fillCacheSize() });
+});
+
+// How much the crawler has cached on disk (every page it fetched, kept so
+// reruns are quick). Walked on demand: a few hundred to a few thousand files.
+function fillCacheSize() {
+  const dir = path.join(FILL_DIR, 'cache');
+  let files = 0, bytes = 0;
+  const walk = (d) => {
+    let entries = [];
+    try { entries = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (e.isFile()) { files++; try { bytes += fs.statSync(p).size; } catch { /* vanished mid-walk */ } }
+    }
+  };
+  walk(dir);
+  return { files, bytes };
+}
+
+app.delete('/api/audit/fill/cache', (req, res) => {
+  if (!canEdit(req)) return res.status(403).json({ error: 'Editing is off.' });
+  if (fillJob.running) return res.status(409).json({ error: 'Wait for the search to finish first.' });
+  fs.rmSync(path.join(FILL_DIR, 'cache'), { recursive: true, force: true });
+  res.json({ cache: fillCacheSize() });
 });
 
 app.post('/api/audit/fill', (req, res) => {

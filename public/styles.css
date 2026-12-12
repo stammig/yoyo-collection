@@ -1711,7 +1711,13 @@ body.read-only #saleSelectBtn { display: none !important; }
 .fill-log { max-height: 180px; overflow: auto; font-size: 0.74rem; background: var(--surface-2); border-radius: var(--radius); padding: 10px 12px; white-space: pre-wrap; word-break: break-word; color: var(--muted); }
 .fill-table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
 .fill-table th, .fill-table td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--separator); vertical-align: top; }
-.fill-table th { font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); position: sticky; top: 0; background: var(--content-bg); }
+/* The header row sticks to the top of .fill-body, which scrolls. Its padding
+   is dropped in review mode (.fill-review) so top:0 is flush with the edge and
+   rows can't show through above the header; the border rides a box-shadow
+   because collapsed borders don't travel with a sticky cell. */
+.fill-table th { font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); position: sticky; top: 0; z-index: 2; background: var(--content-bg); border-bottom: none; box-shadow: inset 0 -1px 0 var(--separator); }
+.fill-body.fill-review { padding-top: 0; }
+.fill-body.fill-review > .fill-select { padding-top: 18px; }
 .fill-table tr.fill-yoyo td { padding-top: 12px; font-weight: 650; border-bottom: none; }
 .fill-table tr.fill-yoyo td small { color: var(--muted); font-weight: 400; margin-left: 8px; }
 .fill-table td.fill-found { font-weight: 600; }
@@ -1736,3 +1742,4 @@ body.read-only #saleSelectBtn { display: none !important; }
 .fill-table input.fill-override { width: 100%; min-width: 110px; font-size: 0.82rem; padding: 4px 8px; }
 .fill-table th.fill-th-over { white-space: nowrap; }
 .fill-foot-opts { display: inline-flex; align-items: center; gap: 8px; font-size: 0.82rem; }
+

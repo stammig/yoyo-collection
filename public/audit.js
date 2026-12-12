@@ -199,6 +199,7 @@ async function openFillModal() {
 
   // ---- step 1: what to search ----
   async function showSetup(status) {
+    body.classList.remove('fill-review');
     const inView = filteredYoyos().filter((y) => auditMissing(y, filters.audit || 'any').length);
     const withGaps = ownedYoyos().filter((y) => auditMissing(y, 'specs').length || auditMissing(y, 'pricing').length || blank(y.release_date));
     const amazonCount = ownedYoyos().filter((y) => /amazon/i.test(y.seller || '')).length;
@@ -241,13 +242,25 @@ async function openFillModal() {
           <dt>Retail stores</dt><dd>${list('retailer')}</dd>
           <dt>Amazon</dt><dd>${amazonCount} yoyo${amazonCount === 1 ? '' : 's'} with amazon.com as the seller, searched by the listing title in Description</dd>
           <dt>Wiki</dt><dd>${list('wiki')}</dd>
+          <dt>Cached pages</dt><dd id="fillCache">${cacheLine(sources.cache)}</dd>
           <dt>Order</dt><dd>Seller link → maker shop → extra pages → the store it was bought from → archives → other stores → wiki. The first source with a value wins; the rest are noted as alternatives.</dd>
         </dl>` : '<p class="hint">The crawler is not installed on this server, so nothing can be searched.</p>'}
       </details>
       <p class="login-error hidden" id="fillError"></p>`;
-    foot.innerHTML = `${status?.results ? '<button type="button" class="btn btn-ghost" data-act="last">Last results</button>' : ''}<span class="spacer"></span>
+    foot.innerHTML = `${status?.results ? `<button type="button" class="btn btn-ghost" data-act="last">Last results${foundWhen(status) ? ` <small class="hint">${esc(foundWhen(status))}</small>` : ''}</button>` : ''}<span class="spacer"></span>
       <button type="button" class="btn btn-primary" data-act="run" ${sources ? '' : 'disabled'}>Search</button>`;
     foot.querySelector('[data-act="last"]')?.addEventListener('click', () => showReview(status));
+    body.querySelector('[data-act="clearcache"]')?.addEventListener('click', async (e) => {
+      const btn = e.currentTarget; btn.disabled = true;
+      try {
+        const r = await api('/api/audit/fill/cache', { method: 'DELETE' });
+        q('#fillCache').innerHTML = cacheLine(r.cache);
+        toast('Cached pages cleared. The next search fetches everything fresh.');
+      } catch (err) {
+        btn.disabled = false;
+        const el = q('#fillError'); el.textContent = err.message; el.classList.remove('hidden');
+      }
+    });
     foot.querySelector('[data-act="run"]').addEventListener('click', async () => {
       const scope = q('input[name="fillScope"]:checked')?.value || 'all';
       const ids = (scope === 'view' ? inView : withGaps).map((y) => y.id);
@@ -262,8 +275,28 @@ async function openFillModal() {
     });
   }
 
+  // Every page the crawler fetched is kept on disk so a rerun is quick and the
+  // shops aren't hit twice; Amazon pages are big, so the owner can clear it.
+  function cacheLine(c) {
+    if (!c || !c.files) return 'none yet';
+    return `${esc(fmtBytes(c.bytes))} across ${c.files} page${c.files === 1 ? '' : 's'}, kept so reruns are quick ` +
+      `<button type="button" class="btn btn-ghost btn-sm" data-act="clearcache">Clear</button>`;
+  }
+  function fmtBytes(n) {
+    if (n >= 1 << 30) return `${(n / (1 << 30)).toFixed(1)} GB`;
+    if (n >= 1 << 20) return `${Math.round(n / (1 << 20))} MB`;
+    return `${Math.max(1, Math.round(n / 1024))} KB`;
+  }
+
+  // When the results were produced (the script stamps review.json in ISO time).
+  function foundWhen(st) {
+    const d = st?.results?.generated ? new Date(st.results.generated) : null;
+    return d && !Number.isNaN(d.getTime()) ? d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+  }
+
   // ---- step 2: running ----
   function showRunning(status) {
+    body.classList.remove('fill-review');
     body.innerHTML = `<div class="fill-run">
         <div class="fill-run-head"><span class="fill-spinner" aria-hidden="true"></span><h3 class="fill-h" id="fillRunHead">Searching…</h3><span class="fill-elapsed" id="fillElapsed">0:00</span></div>
         <div class="fill-progress indeterminate"><div id="fillBar" style="width:0%"></div></div>
@@ -312,6 +345,7 @@ async function openFillModal() {
   }
 
   function showError(st) {
+    body.classList.remove('fill-review');
     body.innerHTML = `<p class="login-error">${esc(st.error || 'The search failed.')}</p><pre class="fill-log">${esc((st.log || []).slice(-15).join('\n'))}</pre>`;
     foot.innerHTML = `<span class="spacer"></span><button type="button" class="btn btn-primary" data-act="again">Back</button>`;
     foot.querySelector('[data-act="again"]').addEventListener('click', () => showSetup(st));
@@ -319,6 +353,7 @@ async function openFillModal() {
 
   // ---- step 3: review and store ----
   function showReview(st) {
+    body.classList.add('fill-review'); // flush top so the sticky header row has no gap above it
     const results = st.results?.results || [];
     const rows = [];
     for (const r of results) {
@@ -356,7 +391,7 @@ async function openFillModal() {
     };
     body.innerHTML = `
       <div class="fill-select">
-        <span><strong>${rows.length}</strong> value${rows.length === 1 ? '' : 's'} found for <strong>${new Set(rows.map((x) => x.r.id)).size}</strong> yoyos. Tick what to store, or type your own value after checking the link.</span>
+        <span><strong>${rows.length}</strong> value${rows.length === 1 ? '' : 's'} found for <strong>${new Set(rows.map((x) => x.r.id)).size}</strong> yoyos${foundWhen(st) ? ` on ${esc(foundWhen(st))}` : ''}. Tick what to store, or type your own value after checking the link.</span>
         <span class="spacer"></span>
         <span class="hint">Select:</span>
         <button type="button" class="btn btn-ghost btn-sm" data-sel="sure">Sure only</button>
