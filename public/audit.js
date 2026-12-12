@@ -264,9 +264,9 @@ async function openFillModal() {
 
   // ---- step 2: running ----
   function showRunning(status) {
-    body.innerHTML = `<div>
-        <h3 class="fill-h" id="fillRunHead">Searching…</h3>
-        <div class="fill-progress"><div id="fillBar" style="width:0%"></div></div>
+    body.innerHTML = `<div class="fill-run">
+        <div class="fill-run-head"><span class="fill-spinner" aria-hidden="true"></span><h3 class="fill-h" id="fillRunHead">Searching…</h3><span class="fill-elapsed" id="fillElapsed">0:00</span></div>
+        <div class="fill-progress indeterminate"><div id="fillBar" style="width:0%"></div></div>
         <p class="hint" id="fillCurrent"></p>
       </div>
       <pre class="fill-log" id="fillLog"></pre>`;
@@ -275,25 +275,40 @@ async function openFillModal() {
     foot.querySelector('[data-act="stop"]').addEventListener('click', async () => {
       try { await api('/api/audit/fill', { method: 'DELETE' }); } catch (e) { toast(e.message, 'error'); }
     });
+    // The server stamps the start in UTC ("YYYY-MM-DD HH:MM:SS"), so the clock
+    // is right even when the modal is reopened mid-search.
+    const startedAt = status.started ? Date.parse(status.started.replace(' ', 'T') + 'Z') : Date.now();
+    const tick = () => {
+      const el = q('#fillElapsed');
+      if (!el) return;
+      const s = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
+      el.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    };
     const paint = (st) => {
       const pct = st.total ? Math.round((st.done / st.total) * 100) : 0;
       q('#fillBar').style.width = `${pct}%`;
-      q('#fillRunHead').textContent = st.done ? `Searching… ${st.done} of ${st.total}` : `Loading catalogs… (${st.total} yoyo${st.total === 1 ? '' : 's'} to search)`;
-      q('#fillCurrent').textContent = st.current || '';
+      q('.fill-progress').classList.toggle('indeterminate', !st.done);
+      const left = st.done && st.total > st.done ? ` · about ${Math.max(1, Math.round(((Date.now() - startedAt) / st.done) * (st.total - st.done) / 1000))} s left` : '';
+      q('#fillRunHead').textContent = st.done ? `Searching… ${st.done} of ${st.total}${left}` : `Loading catalogs… (${st.total} yoyo${st.total === 1 ? '' : 's'} to search)`;
+      q('#fillCurrent').textContent = st.current ? `Now: ${st.current}` : 'Fetching product lists from each shop and archive; this takes a minute the first time.';
       const log = q('#fillLog');
       log.textContent = (st.log || []).slice(-12).join('\n');
       log.scrollTop = log.scrollHeight;
+      tick();
     };
     paint(status);
     if (fillPoll) clearInterval(fillPoll);
+    let n = 0;
     fillPoll = setInterval(async () => {
+      tick();
+      if (++n % 3) return; // the clock every second, the server every three
       let st;
       try { st = await api('/api/audit/fill'); } catch { return; }
       if (st.running) { paint(st); return; }
       clearInterval(fillPoll); fillPoll = null;
       if (st.error && !st.results) showError(st);
       else showReview(st);
-    }, 1500);
+    }, 1000);
   }
 
   function showError(st) {
