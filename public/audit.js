@@ -392,11 +392,10 @@ async function openFillModal() {
     body.innerHTML = `
       <div class="fill-select">
         <span><strong>${rows.length}</strong> value${rows.length === 1 ? '' : 's'} found for <strong>${new Set(rows.map((x) => x.r.id)).size}</strong> yoyos${foundWhen(st) ? ` on ${esc(foundWhen(st))}` : ''}. Tick what to store, or type your own value after checking the link.</span>
-        <span class="spacer"></span>
-        <span class="hint">Select:</span>
-        <button type="button" class="btn btn-ghost btn-sm" data-sel="sure">Sure only</button>
-        <button type="button" class="btn btn-ghost btn-sm" data-sel="all">All</button>
-        <button type="button" class="btn btn-ghost btn-sm" data-sel="none">None</button>
+        <span class="fill-select-btns"><span class="hint">Select:</span>
+          <button type="button" class="btn btn-ghost btn-sm" data-sel="sure">Sure only</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-sel="all">All</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-sel="none">None</button></span>
       </div>
       <table class="fill-table"><thead><tr><th></th><th>Detail</th><th>Found</th><th class="fill-th-over">Use instead</th><th>Source</th><th></th></tr></thead>
         <tbody>${rows.map(tr).join('')}</tbody></table>

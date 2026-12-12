@@ -1724,8 +1724,11 @@ body.read-only #saleSelectBtn { display: none !important; }
 .fill-table .fill-src { color: var(--muted); font-size: 0.76rem; }
 .fill-table .fill-src a { color: inherit; }
 .fill-table tr.skip td { opacity: 0.55; }
-.fill-select { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 0.84rem; }
-.fill-select .spacer { flex: 1; }
+/* The sentence takes the room; the Select buttons stay together as one unit
+   and drop to their own line as a group when the modal is narrow. */
+.fill-select { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; font-size: 0.84rem; }
+.fill-select > span:first-child { flex: 1 1 320px; min-width: 0; }
+.fill-select-btns { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; margin-left: auto; }
 .tag.fill-sure { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
 .tag.fill-check { background: color-mix(in srgb, var(--gold) 22%, transparent); color: var(--gold); }
 .fill-h { font-size: 0.92rem; font-weight: 650; margin: 0 0 8px; }
