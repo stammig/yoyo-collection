@@ -195,6 +195,11 @@ async function openFillModal() {
   const yoyoOf = (id) => yoyos.find((y) => String(y.id) === String(id));
   const name = (y) => [y.brand, y.model, y.color ? `(${y.color})` : ''].filter(Boolean).join(' ');
   const host = (url) => { try { return new URL(url).host.replace(/^www\./, ''); } catch { return url; } };
+  // Links in the results come from third-party pages; only render one as a link when it is a web address.
+  const webUrl = (url) => (/^https?:\/\//i.test(String(url || '')) ? String(url) : '');
+  const srcLink = (url, label, title) => (webUrl(url)
+    ? `<a href="${esc(webUrl(url))}" target="_blank" rel="noopener noreferrer"${title ? ` title="${esc(title)}"` : ''}>${label}</a>`
+    : `<span${title ? ` title="${esc(title)}"` : ''}>${label}</span>`);
   const blank = (v) => v == null || String(v).trim() === '';
 
   // ---- step 1: what to search ----
@@ -377,7 +382,7 @@ async function openFillModal() {
     const tr = (row, i) => {
       const { r, f, already } = row;
       const head = r.id !== lastId ? `<tr class="fill-yoyo"><td colspan="5">${esc([r.brand, r.model].join(' '))}<small>${esc(r.color || '')}</small>
-          ${r.match_url ? `<small><a href="${esc(r.match_url)}" target="_blank" rel="noopener noreferrer">${esc(r.match_title || host(r.match_url))} · ${esc(host(r.match_url))}</a></small>` : ''}</td></tr>` : '';
+          ${r.match_url ? `<small>${srcLink(r.match_url, `${esc(r.match_title || host(r.match_url))} · ${esc(host(r.match_url))}`)}</small>` : ''}</td></tr>` : '';
       lastId = r.id;
       const unit = f.key === 'weight_g' ? 'g' : f.key.endsWith('_mm') ? 'mm' : f.key === 'retail' ? '$' : '';
       return head + `<tr class="${already ? 'skip' : ''}">
@@ -385,7 +390,7 @@ async function openFillModal() {
         <td>${esc(f.label)}</td>
         <td class="fill-found">${esc(f.display)}${already ? ` <span class="hint">already ${esc(String(row.y?.[f.key] ?? ''))}</span>` : ''}</td>
         <td><input type="text" class="fill-override" data-over="${i}" placeholder="${unit ? `or type a value (${unit})` : 'or type a value'}" aria-label="Value to store instead of ${esc(f.display)}"></td>
-        <td class="fill-src"><a href="${esc(f.source)}" target="_blank" rel="noopener noreferrer" title="${esc(f.snippet || '')}">${esc(host(f.source))}</a></td>
+        <td class="fill-src">${srcLink(f.source, esc(host(f.source)), f.snippet || '')}</td>
         <td><span class="tag ${f.confidence === 'sure' ? 'fill-sure' : 'fill-check'}" title="${f.confidence === 'sure' ? 'An exact match with no disagreeing source' : 'A looser match, or sources disagree: check the link first'}">${f.confidence}</span></td>
       </tr>`;
     };
