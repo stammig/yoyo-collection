@@ -49,6 +49,21 @@ working:
 - `PUT /api/yoyos/:id` now changes only the fields it is sent. The apps don't
   use it today; if a future version does, it can send just what changed.
 
+## The event log (throws, maintenance, contests)
+
+The web keeps a log of dated events per yoyo in a `yoyo_events` table the app
+doesn't have. Nothing about the publish changes:
+
+- A publish carries no `yoyo_events` table, so restore **keeps the site's log**,
+  the same way it keeps linked videos. Events are keyed by the yoyo's uuid,
+  lowercased, so they stay attached to yoyos the app writes in UPPERCASE.
+  `test/events.test.js` covers both.
+- An app that wants to read or write the log can use `GET` and
+  `POST /api/sync/events`. It's optional: an app that never calls them is
+  unaffected. The contract is in the comments above those routes in
+  `server.js`, and the rule for a throw's id (a v5 uuid derived from the yoyo
+  and the day) is in `events.js`, pinned by a test in `test/units.test.js`.
+
 ## CSV
 
 The web CSV export now has a `uuid` column, which `CSVImporter.swift` already
