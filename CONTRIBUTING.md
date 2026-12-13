@@ -19,7 +19,8 @@ No build step — the front end is plain HTML/CSS/JS in `public/`.
 - `dates.js` — calendar-day normalization (see "Dates" below)
 - `unzip.js` — streaming zip reader used by Restore
 - `schema.sql` — database schema
-- `public/` — the front end (`index.html`, `app.js`, `styles.css`)
+- `public/` — the front end (`index.html`, `app.js`, `styles.css`; `audit.js`
+  holds the Audit view's rules and loads before `app.js`)
 
 ## Guidelines
 - **Match the surrounding style.** Vanilla JS, no framework, no transpiler.

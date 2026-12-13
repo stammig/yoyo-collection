@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import crypto from 'node:crypto';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { stringify } from 'csv-stringify/sync';
 import { parse } from 'csv-parse/sync';
@@ -1783,10 +1784,10 @@ function escapeFormula(v) {
 }
 const unescapeFormula = (v) => (typeof v === 'string' && /^'(?:[=@\t\r+-])/.test(v) ? v.slice(1) : v);
 
-app.get('/api/export.csv', (req, res) => {
-  if (!isOwner(req)) return res.status(403).json({ error: 'Log in to export.' });
+// The collection as CSV text: the download below, and the input the Audit
+// view's spec crawl (tools/fill-specs.mjs) reads.
+function exportCsv(base) {
   const rows = db.prepare('SELECT * FROM yoyos WHERE deleted_at IS NULL ORDER BY brand, model, color').all();
-  const base = `${req.protocol}://${req.get('host')}`;
 
   // Headers = built-in columns, then custom-field labels, then Photos + id.
   const defs = loadFieldDefs();
@@ -1820,11 +1821,160 @@ app.get('/api/export.csv', (req, res) => {
     return rec;
   });
 
-  const csv = stringify(records, { header: true, columns: headers });
+  return stringify(records, { header: true, columns: headers });
+}
+
+app.get('/api/export.csv', (req, res) => {
+  if (!isOwner(req)) return res.status(403).json({ error: 'Log in to export.' });
+  const csv = exportCsv(`${req.protocol}://${req.get('host')}`);
   const date = localDayStamp();
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', `attachment; filename="yoyo-collection-${date}.csv"`);
   res.send(csv);
+});
+
+// ---- API: Audit's "find missing details" crawl ----
+// Runs tools/fill-specs.mjs (a plain crawler of maker shops, two yo-yo
+// archives, retailers, Amazon for yoyos bought there, and the fandom wiki) as
+// a child process over the current collection, and keeps its results for the
+// Audit view to review. Nothing is written to a yoyo here: the client stores
+// what the owner ticks through the ordinary PUT /api/yoyos/:id. One job at a
+// time; the crawl's cache lives next to the database so reruns are quick.
+const FILL_DIR = path.join(path.dirname(DB_PATH), 'fill-specs');
+const FILL_SCRIPT = path.join(__dirname, 'tools', 'fill-specs.mjs');
+const fillJob = { running: false, child: null, started: null, finished: null, total: 0, done: 0, current: '', log: [], results: null, error: '', options: null };
+
+// The last search's results live on disk (out/review.json), so they outlast a
+// restart: load them once when nothing is in memory and no search is running.
+function loadLastFillResults() {
+  if (fillJob.running || fillJob.results || fillJob.error) return;
+  const file = path.join(FILL_DIR, 'out', 'review.json');
+  if (!fs.existsSync(file)) return;
+  try {
+    fillJob.results = JSON.parse(fs.readFileSync(file, 'utf8'));
+    fillJob.finished ||= fillJob.results.generated || null;
+  } catch { /* unreadable: the next search rewrites it */ }
+}
+
+function fillStatus() {
+  loadLastFillResults();
+  const { child, ...rest } = fillJob;
+  return { ...rest, log: fillJob.log.slice(-40), available: fs.existsSync(FILL_SCRIPT) };
+}
+
+app.get('/api/audit/fill', (req, res) => {
+  if (!isOwner(req)) return res.status(403).json({ error: 'Log in to see this.' });
+  res.json(fillStatus());
+});
+
+// What the crawl searches: the script's own source table (no network), so the
+// Audit view can show which shops and archives cover the brands in the collection.
+let fillSourcesCache = null;
+app.get('/api/audit/fill/sources', (req, res) => {
+  if (!isOwner(req)) return res.status(403).json({ error: 'Log in to see this.' });
+  if (!fillSourcesCache) {
+    if (!fs.existsSync(FILL_SCRIPT)) return res.json({ sources: [], available: false });
+    const r = spawnSync(process.execPath, [FILL_SCRIPT, '--sources'], { encoding: 'utf8', timeout: 15000 });
+    try { fillSourcesCache = JSON.parse(r.stdout); } catch { return res.status(500).json({ error: 'Could not read the source list.' }); }
+  }
+  res.json({ ...fillSourcesCache, available: true, cache: fillCacheSize() });
+});
+
+// How much the crawler has cached on disk (every page it fetched, kept so
+// reruns are quick). Walked on demand: a few hundred to a few thousand files.
+function fillCacheSize() {
+  const dir = path.join(FILL_DIR, 'cache');
+  let files = 0, bytes = 0;
+  const walk = (d) => {
+    let entries = [];
+    try { entries = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (e.isFile()) { files++; try { bytes += fs.statSync(p).size; } catch { /* vanished mid-walk */ } }
+    }
+  };
+  walk(dir);
+  return { files, bytes };
+}
+
+app.delete('/api/audit/fill/cache', (req, res) => {
+  if (!canEdit(req)) return res.status(403).json({ error: 'Editing is off.' });
+  if (fillJob.running) return res.status(409).json({ error: 'Wait for the search to finish first.' });
+  fs.rmSync(path.join(FILL_DIR, 'cache'), { recursive: true, force: true });
+  res.json({ cache: fillCacheSize() });
+});
+
+app.post('/api/audit/fill', (req, res) => {
+  if (!canEdit(req)) return res.status(403).json({ error: 'Editing is off.' });
+  if (DEMO_MODE) return res.status(403).json({ error: 'Not in the demo.' });
+  if (fillJob.running) return res.status(409).json({ error: 'A search is already running.' });
+  if (!fs.existsSync(FILL_SCRIPT)) return res.status(501).json({ error: 'tools/fill-specs.mjs is not installed on this server.' });
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  const ids = Array.isArray(body.ids) ? body.ids.map(Number).filter((n) => Number.isInteger(n) && n > 0) : [];
+  const on = (k) => body[k] !== false && body[k] !== 0 && body[k] !== '0';
+  // Extra pages or shops to crawl, typed in by the owner: http(s) only, a handful at most.
+  const extraIn = Array.isArray(body.extra) ? body.extra : String(body.extra || '').split(/[,\s]+/);
+  const extra = [...new Set(extraIn.map((u) => String(u).trim()).filter(Boolean))].slice(0, 20);
+  for (const u of extra) {
+    let ok = false;
+    try { const p = new URL(u); ok = p.protocol === 'http:' || p.protocol === 'https:'; } catch { /* not a URL */ }
+    if (!ok) return res.status(400).json({ error: `Not a web address: ${u.slice(0, 80)}` });
+  }
+
+  fs.mkdirSync(path.join(FILL_DIR, 'out'), { recursive: true });
+  const input = path.join(FILL_DIR, 'input.csv');
+  fs.writeFileSync(input, exportCsv(''));
+  const args = [FILL_SCRIPT, '--csv', input, '--cache', path.join(FILL_DIR, 'cache'), '--out', path.join(FILL_DIR, 'out')];
+  if (ids.length) args.push('--only', ids.join(','));
+  if (!on('amazon')) args.push('--no-amazon');
+  if (!on('retail')) args.push('--no-retail');
+  if (!on('archives')) args.push('--no-archives');
+  if (!on('wiki')) args.push('--no-wiki');
+  if (extra.length) args.push('--extra', extra.join(','));
+
+  Object.assign(fillJob, { running: true, started: nowSql(), finished: null, total: ids.length, done: 0, current: '', log: [], results: null, error: '',
+    options: { ids: ids.length, amazon: on('amazon'), retail: on('retail'), archives: on('archives'), wiki: on('wiki'), extra } });
+  const child = spawn(process.execPath, args, { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, NODE_ENV: undefined } });
+  fillJob.child = child;
+  let buf = '';
+  child.stderr.on('data', (chunk) => {
+    buf += chunk.toString('utf8');
+    const lines = buf.split('\n');
+    buf = lines.pop();
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      fillJob.log.push(line.slice(0, 300));
+      if (fillJob.log.length > 400) fillJob.log.splice(0, fillJob.log.length - 400);
+      const m = line.match(/^\[(\d+)\/(\d+)\] #\d+ (.*)$/);
+      if (m) { fillJob.done = Number(m[1]); fillJob.total = Number(m[2]); fillJob.current = m[3].replace(/:\s*\S+.*$/, ''); }
+      const gaps = line.match(/^\d+ rows, (\d+) with gaps/);
+      if (gaps) fillJob.total = Number(gaps[1]);
+    }
+  });
+  child.on('error', (err) => { fillJob.error = err.message; });
+  child.on('close', (code, signal) => {
+    fillJob.running = false;
+    fillJob.child = null;
+    fillJob.finished = nowSql();
+    if (signal) fillJob.error = 'Stopped.';
+    else if (code !== 0) fillJob.error ||= `The search failed (exit ${code}).`;
+    else {
+      try {
+        const out = JSON.parse(fs.readFileSync(path.join(FILL_DIR, 'out', 'review.json'), 'utf8'));
+        fillJob.results = out;
+      } catch (err) {
+        fillJob.error = `Could not read the results: ${err.message}`;
+      }
+    }
+  });
+  res.status(202).json(fillStatus());
+});
+
+app.delete('/api/audit/fill', (req, res) => {
+  if (!canEdit(req)) return res.status(403).json({ error: 'Editing is off.' });
+  if (fillJob.child) fillJob.child.kill('SIGTERM');
+  res.json(fillStatus());
 });
 
 app.post('/api/import', uploadCsv.single('file'), (req, res) => {

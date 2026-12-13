@@ -1668,3 +1668,87 @@ body.read-only [data-arrived],
 body.read-only .sel-box[data-sale-sel],
 body.read-only #saleSelectionBar,
 body.read-only #saleSelectBtn { display: none !important; }
+
+/* ============================================================
+   Audit — the Ledger filtered to yoyos missing key details (audit.js)
+   ============================================================ */
+.audit-view { display: flex; justify-content: space-between; align-items: center; gap: 14px; width: 100%; }
+.audit-view.active { font-weight: 650; color: var(--accent-deep); }
+.audit-view:disabled { opacity: 0.45; cursor: default; }
+.audit-views-sep { height: 1px; background: var(--separator); margin: 6px 0; }
+.audit-bar { margin: 14px 0 6px; padding: 14px 16px; border: 1px solid var(--separator); border-radius: var(--radius); background: var(--surface-2); display: grid; gap: 10px; }
+.audit-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 0.92rem; }
+.audit-pct { margin-left: 10px; color: var(--muted); font-size: 0.82rem; font-variant-numeric: tabular-nums; }
+.audit-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.audit-chips .maker-chip:disabled { opacity: 0.45; cursor: default; }
+.audit-n { margin-left: 4px; opacity: 0.7; font-variant-numeric: tabular-nums; }
+.audit-hint { margin: 0; }
+.data-table td.audit-gap { background: color-mix(in srgb, var(--gold) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 45%, transparent); }
+.data-table td.audit-gap:empty::after { content: "—"; color: var(--gold-deep); opacity: 0.6; }
+.data-table td.audit-missing { white-space: normal; min-width: 150px; max-width: 280px; }
+.audit-tag { display: inline-block; margin: 1px 4px 1px 0; background: color-mix(in srgb, var(--gold) 20%, transparent); color: var(--gold-deep); font-weight: 600; cursor: help; }
+.insight-note.audit-note { flex-direction: column; align-items: flex-start; gap: 10px; }
+
+/* ---- Audit · find missing details (audit.js) ---- */
+.fill-card { width: min(900px, 96vw); }
+.fill-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 18px 22px; display: flex; flex-direction: column; gap: 16px; }
+.fill-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px 24px; }
+.fill-options .switch { align-items: flex-start; }
+.fill-options .switch-label { display: flex; flex-direction: column; gap: 2px; }
+.fill-options .switch-label small { color: var(--muted); font-size: 0.76rem; }
+.fill-scope { display: flex; flex-wrap: wrap; gap: 8px; }
+.fill-scope label { display: inline-flex; align-items: center; gap: 6px; font-size: 0.86rem; padding: 6px 12px; border: 1px solid var(--border); border-radius: 999px; cursor: pointer; }
+.fill-scope label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.fill-extra textarea { width: 100%; min-height: 56px; font-family: inherit; font-size: 0.86rem; }
+.fill-sources { border: 1px solid var(--separator); border-radius: var(--radius); padding: 0 14px; }
+.fill-sources summary { cursor: pointer; padding: 10px 0; font-weight: 600; font-size: 0.88rem; }
+.fill-sources dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 4px 0 12px; font-size: 0.82rem; }
+.fill-sources dt { color: var(--muted); font-weight: 600; }
+.fill-sources dd { margin: 0; }
+.fill-sources code { font-size: 0.78rem; }
+.fill-progress { height: 8px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+.fill-progress > div { height: 100%; background: var(--accent); transition: width 0.3s ease; }
+.fill-log { max-height: 180px; overflow: auto; font-size: 0.74rem; background: var(--surface-2); border-radius: var(--radius); padding: 10px 12px; white-space: pre-wrap; word-break: break-word; color: var(--muted); }
+.fill-table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+.fill-table th, .fill-table td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--separator); vertical-align: top; }
+/* The header row sticks to the top of .fill-body, which scrolls. Its padding
+   is dropped in review mode (.fill-review) so top:0 is flush with the edge and
+   rows can't show through above the header; the border rides a box-shadow
+   because collapsed borders don't travel with a sticky cell. */
+.fill-table th { font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); position: sticky; top: 0; z-index: 2; background: var(--content-bg); border-bottom: none; box-shadow: inset 0 -1px 0 var(--separator); }
+.fill-body.fill-review { padding-top: 0; }
+.fill-body.fill-review > .fill-select { padding-top: 18px; }
+.fill-table tr.fill-yoyo td { padding-top: 12px; font-weight: 650; border-bottom: none; }
+.fill-table tr.fill-yoyo td small { color: var(--muted); font-weight: 400; margin-left: 8px; }
+.fill-table td.fill-found { font-weight: 600; }
+.fill-table .fill-src { color: var(--muted); font-size: 0.76rem; }
+.fill-table .fill-src a { color: inherit; }
+.fill-table tr.skip td { opacity: 0.55; }
+/* The sentence takes the room; the Select buttons stay together as one unit
+   and drop to their own line as a group when the modal is narrow. */
+.fill-select { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; font-size: 0.84rem; }
+.fill-select > span:first-child { flex: 1 1 320px; min-width: 0; }
+.fill-select-btns { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; margin-left: auto; }
+.tag.fill-sure { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
+.tag.fill-check { background: color-mix(in srgb, var(--gold) 22%, transparent); color: var(--gold); }
+.fill-h { font-size: 0.92rem; font-weight: 650; margin: 0 0 8px; }
+.fill-h .hint { font-weight: 400; }
+.fill-run-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.fill-run-head .fill-h { margin: 0; flex: 1; }
+.fill-elapsed { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 0.86rem; }
+.fill-spinner { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--surface-3); border-top-color: var(--accent); animation: fillSpin 0.9s linear infinite; flex: none; }
+@keyframes fillSpin { to { transform: rotate(360deg); } }
+.fill-progress.indeterminate > div { width: 35% !important; animation: fillSlide 1.4s ease-in-out infinite; }
+@keyframes fillSlide { 0% { margin-left: -35%; } 100% { margin-left: 100%; } }
+@media (prefers-reduced-motion: reduce) { .fill-spinner, .fill-progress.indeterminate > div { animation: none; } .fill-progress.indeterminate > div { width: 100% !important; opacity: 0.4; } }
+
+.fill-table input.fill-override { width: 100%; min-width: 110px; font-size: 0.82rem; padding: 4px 8px; }
+.fill-table th.fill-th-over { white-space: nowrap; }
+.fill-foot-opts { display: inline-flex; align-items: center; gap: 8px; font-size: 0.82rem; }
+
+
+/* ---- Insights · your collector type ---- */
+.collector-card { margin-bottom: 22px; }
+.collector-name { font-family: var(--font-heading); font-size: 1.5rem; letter-spacing: -0.02em; line-height: 1.15; margin: 2px 0 4px; }
+.collector-blurb { margin: 0 0 6px; font-size: 0.95rem; }
+.collector-why { margin: 0; }

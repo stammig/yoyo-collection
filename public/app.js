@@ -18,6 +18,7 @@ let filters = {
   q: '', sort: 'brand', sortDir: 'asc',
   brands: [], compositions: [], conditions: [],
   material: '', status: '', retiredOnly: false, listed: false, favOnly: false,
+  audit: '', // '' = off; 'any' or a group key = only yoyos missing those details (see audit.js)
   paidMin: null, paidMax: null, retailMin: null, retailMax: null, weightMin: null, weightMax: null,
 };
 let editingId = null;
@@ -476,6 +477,7 @@ function filteredYoyos() {
   if (filters.retiredOnly) list = list.filter((y) => y.retired);
   if (filters.listed) list = list.filter((y) => isForSale(y.sale_status));
   if (filters.favOnly) list = list.filter((y) => y.favorite);
+  if (filters.audit && isOwnerState) list = list.filter((y) => auditMissing(y, filters.audit).length);
   const inRange = (val, min, max) =>
     (min == null || (val != null && val >= min)) && (max == null || (val != null && val <= max));
   if (filters.paidMin != null || filters.paidMax != null) list = list.filter((y) => inRange(y.paid, filters.paidMin, filters.paidMax));
@@ -490,6 +492,7 @@ function filteredYoyos() {
     let r;
     if (DAY_KEYS.has(key)) { if ((r = cmpDays(av, bv, flip))) return r; }
     else if (key === 'favorite' || key === 'in_hand') r = (av ? 1 : 0) - (bv ? 1 : 0);
+    else if (key === 'audit_missing') r = auditMissing(a, filters.audit).length - auditMissing(b, filters.audit).length;
     else if (numeric) r = cmpNum(av ?? -Infinity, bv ?? -Infinity); // -Infinity - -Infinity would be NaN
     else r = String(av || '').localeCompare(String(bv || ''));
     if (r === 0 && key !== 'brand') r = String(a.brand || '').localeCompare(String(b.brand || ''));
@@ -511,7 +514,7 @@ function setSort(key) {
 // ---- Master render ----
 function filtersActive() {
   return !!(filters.q || filters.brands.length || filters.compositions.length || filters.conditions.length ||
-    filters.material || filters.status || filters.retiredOnly || filters.listed || filters.favOnly ||
+    filters.material || filters.status || filters.retiredOnly || filters.listed || filters.favOnly || filters.audit ||
     filters.paidMin != null || filters.paidMax != null || filters.retailMin != null || filters.retailMax != null ||
     filters.weightMin != null || filters.weightMax != null);
 }
@@ -525,6 +528,7 @@ function activeFilterCount() {
   if (filters.retiredOnly) n++;
   if (filters.listed) n++;
   if (filters.favOnly) n++;
+  if (filters.audit) n++;
   if (filters.paidMin != null || filters.paidMax != null) n++;
   if (filters.retailMin != null || filters.retailMax != null) n++;
   if (filters.weightMin != null || filters.weightMax != null) n++;
@@ -538,6 +542,7 @@ function activeFilterCount() {
 function render() {
   const all = filteredYoyos();
   renderStats(all);
+  renderAuditBar();
   $('#clearFilters').classList.toggle('hidden', !filtersActive());
   renderActiveFilters();
   updateFilterCount();
@@ -849,7 +854,10 @@ function tileHTML(y) {
 // (when "Edit cells" is on) inline-editable cells.
 function renderRows(items) {
   grid.className = 'table-wrap';
-  const cols = view.fields
+  // Audit swaps the chosen columns for the details it is checking, adds a
+  // "Missing" column, and marks each empty cell (see audit.js).
+  const auditing = !!filters.audit && isOwnerState;
+  const cols = (auditing ? auditColumnKeys(filters.audit) : view.fields)
     .filter((k) => isOwnerState || !SENSITIVE.has(k))
     .map((k) => FIELD_BY_KEY[k]).filter(Boolean);
   const editable = listEditMode && canEditState;
@@ -865,6 +873,7 @@ function renderRows(items) {
     '<th class="col-photo"></th>' +
     th('brand', 'Brand') +
     th('model', 'Model') +
+    (auditing ? th('audit_missing', 'Missing') : '') +
     cols.map(thCol).join('');
 
   // Built-in cells carry data-edit whenever the owner can edit, so they're
@@ -878,14 +887,17 @@ function renderRows(items) {
     const thumb = y.photos[0]
       ? `<img class="row-thumb" src="${esc(y.photos[0].thumbUrl || y.photos[0].url)}" alt="" loading="lazy" decoding="async" data-fallback="${esc(y.photos[0].url)}" />`
       : '<span class="row-thumb placeholder"></span>';
-    const cells = cols.map((c) => cell(y, c.key, esc(fmtField(c.key, valueOf(y, c.key))), c.num ? 'num' : '')).join('');
+    const missing = auditing ? auditMissing(y, filters.audit) : [];
+    const gap = (key) => (missing.includes(key) ? ' audit-gap' : '');
+    const cells = cols.map((c) => cell(y, c.key, esc(fmtField(c.key, valueOf(y, c.key))), (c.num ? 'num' : '') + gap(c.key))).join('');
     const selCell = canEditState ? `<td class="col-sel"><span class="sel-box ${selectedIds.has(y.id) ? 'checked' : ''}" data-sel="${y.id}"></span></td>` : '';
     return `
       <tr data-id="${y.id}" class="${selectedIds.has(y.id) ? 'selected' : ''}">
         ${selCell}
         <td class="col-photo">${thumb}</td>
-        ${cell(y, 'brand', `${esc(y.brand)}${y.favorite ? ` <span class="row-fav">${SVG.star}</span>` : ''}`)}
-        ${cell(y, 'model', `${esc(y.model)}${isOwnerState && !y.in_hand ? ' <span class="row-order">on order</span>' : ''}`)}
+        ${cell(y, 'brand', `${esc(y.brand)}${y.favorite ? ` <span class="row-fav">${SVG.star}</span>` : ''}`, gap('brand'))}
+        ${cell(y, 'model', `${esc(y.model)}${isOwnerState && !y.in_hand ? ' <span class="row-order">on order</span>' : ''}`, gap('model'))}
+        ${auditing ? `<td class="audit-missing">${auditTagsHTML(missing)}</td>` : ''}
         ${cells}
       </tr>`;
   }).join('');
@@ -917,8 +929,10 @@ function renderRows(items) {
   );
   // Drag a configurable header to reorder columns (desktop). Hidden (SENSITIVE)
   // keys aren't shown as columns, so keep them parked after the visible order.
+  // (Not while auditing: its columns are fixed, and saving their order would
+  // overwrite the owner's own column choice.)
   const visibleKeys = cols.map((c) => c.key);
-  wireHeaderReorder([...grid.querySelectorAll('th.col-th')], {
+  if (!auditing) wireHeaderReorder([...grid.querySelectorAll('th.col-th')], {
     fields: visibleKeys,
     onChange: (nextVisible) => {
       const hidden = view.fields.filter((k) => !visibleKeys.includes(k));
@@ -1199,7 +1213,9 @@ function buildViewsPanel(page) {
   const panel = $(`#${page}ViewsPanel`);
   if (!panel) return;
   const list = savedViews[page] || [];
+  // The Collection's menu opens with the built-in Audit views (see audit.js).
   panel.innerHTML =
+    (page === 'collection' ? auditViewsHTML() : '') +
     `<div class="popover-head">Saved views</div>` +
     (list.length
       ? list.map((v, i) => `<div class="view-item">
@@ -1208,6 +1224,10 @@ function buildViewsPanel(page) {
         </div>`).join('')
       : `<div class="pop-empty">No saved views yet.</div>`) +
     `<div class="popover-foot"><button type="button" class="link-btn" data-viewsave>＋ Save current view…</button></div>`;
+  panel.querySelectorAll('[data-auditview]').forEach((b) => b.addEventListener('click', () => {
+    panel.classList.add('hidden');
+    if (filters.audit === b.dataset.auditview) leaveAudit(); else enterAudit(b.dataset.auditview);
+  }));
   panel.querySelectorAll('[data-viewapply]').forEach((b) => b.addEventListener('click', () => {
     panel.classList.add('hidden');
     LEDGER_PAGES[page].apply(list[Number(b.dataset.viewapply)].state);
@@ -1649,7 +1669,7 @@ function setListEdit(on) {
 // fields — those need the full edit form).
 function editableKeys() {
   return new Set(['brand', 'model', 'color', 'body_material', 'composition', 'condition',
-    'bearing_size', 'response_type', 'release_date', 'tracking', 'eta',
+    'bearing_size', 'response_type', 'release_date', 'tracking', 'eta', 'purchase_date', 'seller',
     'retail', 'paid', 'weight_g', 'diameter_mm', 'width_mm', 'gap_mm',
     'in_hand', 'favorite', 'retired']);
 }
@@ -1690,8 +1710,11 @@ function startCellEdit(td, id, key) {
         .map((o) => `<option value="${esc(o)}" ${String(o) === String(cur) ? 'selected' : ''}>${esc(o)}</option>`).join('');
   } else {
     editor = document.createElement('input');
-    editor.type = NUMERIC_KEYS.has(key) || FIELD_BY_KEY[key]?.num ? 'number' : 'text';
-    editor.value = cur;
+    // A calendar day gets the browser's date picker, which hands back
+    // YYYY-MM-DD; a stored day it can't show (free text) stays editable as text.
+    const asDate = key === 'purchase_date' && (!cur || toDateInputValue(cur));
+    editor.type = asDate ? 'date' : NUMERIC_KEYS.has(key) || FIELD_BY_KEY[key]?.num ? 'number' : 'text';
+    editor.value = asDate ? toDateInputValue(cur) : cur;
   }
   editor.className = 'cell-editor';
   td.innerHTML = '';
@@ -3087,6 +3110,58 @@ function yotdHTML(list) {
     </div>`;
 }
 
+// "Your collector type": the one habit the collection shows most clearly,
+// scored from what's recorded (prices, brands, release years, sales). Each
+// score is ~1 at the point where the habit is unmistakable; the best wins if
+// it clears 0.75, otherwise the card settles for a plain Collector. Owner only:
+// the telling signals (paid, % off) are stripped from the public view anyway.
+function releaseYear(s) { const m = String(s || '').match(/\b(19|20)\d\d\b/); return m ? Number(m[0]) : null; }
+function collectorType(owned, all) {
+  const n = owned.length;
+  if (n < 3) return null;
+  const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+  const pct = (x) => `${Math.round(x * 100)}%`;
+  const offs = owned.map((y) => y.percent_off).filter((v) => v != null);
+  const paids = owned.map((y) => y.paid).filter((v) => v != null);
+  const retails = owned.map((y) => y.retail).filter((v) => v != null);
+  const top = tallyTop(owned.filter((y) => y.brand), 'brand', 1)[0];
+  const brands = new Set(owned.map((y) => y.brand).filter(Boolean)).size;
+  const years = owned.map((y) => releaseYear(y.release_date)).filter(Boolean);
+  const vintage = years.filter((yr) => yr <= 2010).length;
+  const sold = all.filter(isSold).length;
+  const budget = retails.filter((v) => v < 40).length;
+  const types = [
+    { name: 'The Bargain Hunter', blurb: 'You never pay full price. The receipts prove it.',
+      score: offs.length >= 5 ? mean(offs) / 30 : 0, why: offs.length ? `${Math.round(mean(offs))}% off on average, across ${offs.length} priced yoyos` : '' },
+    { name: 'The Brand Loyalist', blurb: `When a maker earns your trust, you buy the lineup. ${top ? top.name : 'One brand'} has.`,
+      score: top ? top.count / n / 0.4 : 0, why: top ? `${top.count} of ${n} are ${top.name}` : '' },
+    { name: 'The Archivist', blurb: 'A good part of your shelf predates unresponsive play. You keep the history.',
+      score: years.length >= n * 0.4 ? vintage / years.length / 0.4 : 0, why: years.length ? `${pct(vintage / years.length)} of your dated yoyos came out before 2011` : '' },
+    { name: 'The Big Spender', blurb: 'Only the good stuff. Your average throw costs more than most people’s best one.',
+      score: paids.length >= 5 ? mean(paids) / 100 : 0, why: paids.length ? `${money0(mean(paids))} paid on average` : '' },
+    { name: 'The Flipper', blurb: 'Yoyos pass through your hands. Buy, throw, sell, repeat.',
+      score: all.length ? sold / all.length / 0.2 : 0, why: `${sold} sold out of ${all.length}` },
+    { name: 'The Explorer', blurb: 'A different maker for every mood. You’re sampling the whole scene.',
+      score: n >= 8 ? brands / n / 0.5 : 0, why: `${brands} brands across ${n} yoyos` },
+    { name: 'The Value Player', blurb: 'Plastic and budget metal get the job done. You throw them, you don’t frame them.',
+      score: retails.length >= 5 ? budget / retails.length / 0.6 : 0, why: retails.length ? `${pct(budget / retails.length)} list under $40` : '' },
+  ].sort((a, b) => b.score - a.score);
+  const [best, next] = types;
+  if (best.score < 0.75) return { name: 'The Collector', blurb: 'A bit of everything, and more on the way.', why: `${n} yoyos across ${brands} brands` };
+  return { ...best, runnerUp: next && next.score >= 0.75 ? next.name : '' };
+}
+function collectorTypeHTML(owned) {
+  if (!isOwnerState) return '';
+  const t = collectorType(owned, yoyos);
+  if (!t) return '';
+  const why = [t.why, t.runnerUp ? `Runner-up: ${t.runnerUp}` : ''].filter(Boolean).join(' · ');
+  return `<div class="insight-card collector-card"><h3>Your collector type</h3>
+      <div class="collector-name">${esc(t.name)}</div>
+      <p class="collector-blurb">${esc(t.blurb)}</p>
+      ${why ? `<p class="hint collector-why">${esc(why)}</p>` : ''}
+    </div>`;
+}
+
 function avgSpecsHTML(list) {
   const defs = [
     { key: 'weight_g', label: 'Avg weight', unit: ' g' },
@@ -3172,7 +3247,7 @@ function renderInsights() {
   const chartGrid = (compCard || priceCard) ? `<div class="chart-grid">${compCard}${priceCard}</div>` : '';
 
   const note = !admin ? `<div class="insight-note">${SVG.lock}<span>Log in to see value, savings, and spending insights.</span></div>` : '';
-  wrap.innerHTML = `${yotdHTML(owned)}<div class="metric-dials">${metrics}</div>${note}${avgSpecsHTML(owned)}${standoutsHTML}${chartGrid}${brandChart}${spendChart}`;
+  wrap.innerHTML = `${yotdHTML(owned)}${collectorTypeHTML(owned)}<div class="metric-dials">${metrics}</div>${note}${auditNoteHTML()}${avgSpecsHTML(owned)}${standoutsHTML}${chartGrid}${brandChart}${spendChart}`;
   wrap.querySelectorAll('[data-arr]').forEach((el) => el.addEventListener('click', () => openDetail(Number(el.dataset.arr))));
 }
 
@@ -4439,6 +4514,7 @@ wireSaleControlsOnce();
 
 // Resets every filter (search, checkboxes, ranges) back to defaults.
 function clearAllFilters() {
+  leaveAudit(false);
   filters.q = '';
   filters.brands = []; filters.compositions = []; filters.conditions = [];
   filters.material = ''; filters.status = ''; filters.retiredOnly = false; filters.listed = false; filters.favOnly = false;
@@ -4552,6 +4628,7 @@ function renderActiveFilters() {
   if (filters.retiredOnly) add('Retired', () => { filters.retiredOnly = false; });
   if (filters.listed) add('Listed', () => { filters.listed = false; });
   if (filters.favOnly) add('Favorites', () => { filters.favOnly = false; });
+  if (filters.audit) add(`Audit: ${auditScopeLabel(filters.audit)}`, () => leaveAudit(false));
   const rangeLabel = (name, min, max, fmt = (v) => v) =>
     min != null && max != null ? `${name} ${fmt(min)}–${fmt(max)}` : min != null ? `${name} ≥ ${fmt(min)}` : `${name} ≤ ${fmt(max)}`;
   if (filters.paidMin != null || filters.paidMax != null) add(rangeLabel('Paid', filters.paidMin, filters.paidMax, (v) => '$' + v), () => { filters.paidMin = filters.paidMax = null; });

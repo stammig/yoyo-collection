@@ -6,7 +6,6 @@ uploads
 *.log
 .DS_Store
 .env
-fill-specs.*
 *.bak
 README.md
 DEPLOY*.md
