@@ -9,3 +9,11 @@ let design = 'organic';
 try { design = localStorage.getItem('yoyoDesign') || 'organic'; } catch { /* ignore */ }
 if (design !== 'modernist') design = 'organic';
 document.documentElement.dataset.design = design;
+
+// The tab icon is the brand mark in the design's accent colour. The <link>
+// precedes this script in <head>, and app.js calls this again on a switch.
+function setDesignIcon(d) {
+  const link = document.querySelector('link[rel="icon"]');
+  if (link) link.setAttribute('href', d === 'modernist' ? '/favicon-modernist.svg' : '/favicon.svg');
+}
+setDesignIcon(design);
