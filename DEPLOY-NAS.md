@@ -219,6 +219,12 @@ docker compose pull && docker compose up -d
 ```
 
 Your data lives in the bind mount, not the image, so it's untouched.
+
+The app runs inside the container as uid 1000, not root. The container takes
+care of this itself: on start it makes that user the owner of everything in
+`/data`. If your storage refuses (some network shares do), the app keeps running
+as root and the log says so.
+
 **Settings ⚙ → Version & updates** in the app tells you when a release is out.
 
 ## 8. Reaching it from outside the LAN

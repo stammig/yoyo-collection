@@ -591,8 +591,12 @@
   </div>
 
   <!-- Lightbox -->
-  <div id="lightbox" class="lightbox hidden" data-close>
+  <div id="lightbox" class="lightbox hidden" role="dialog" aria-modal="true" aria-label="Photo viewer">
+    <button type="button" id="lightboxPrev" class="lightbox-btn lightbox-prev" title="Previous photo (←)" aria-label="Previous photo">‹</button>
     <img id="lightboxImg" alt="" />
+    <button type="button" id="lightboxNext" class="lightbox-btn lightbox-next" title="Next photo (→)" aria-label="Next photo">›</button>
+    <button type="button" id="lightboxClose" class="lightbox-btn lightbox-close" title="Close (Esc)" aria-label="Close photo">✕</button>
+    <span id="lightboxCount" class="lightbox-count" aria-live="polite"></span>
   </div>
 
   <!-- Toast notifications -->

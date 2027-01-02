@@ -4,6 +4,36 @@ All notable changes to this project are documented here. Every commit that
 changes app behavior gets an entry — newest first.
 
 ## 2027-01-02
+- **Fixes.**
+  - Uploading photos to a yoyo that no longer exists doesn't leave the files
+    behind on disk.
+  - A synced photo whose id belongs to another yoyo is refused (409) before it
+    is written, so it can't replace that yoyo's picture.
+  - Photo links in the CSV export start with `https://` behind an https proxy.
+  - `AUTH_PASS` may contain colons, and is compared in constant time.
+- **Faster and sturdier.**
+  - The collection loads with three database queries, however many yoyos
+    there are. Imports and syncs read the custom fields once per batch.
+  - Carrier lookups give up after 8 seconds instead of hanging.
+  - A short database lock is waited out instead of failing the request.
+  - `GET /healthz` answers `{"ok":true}` for uptime monitors, without a login.
+  - Stopping the app lets running requests finish and closes the database.
+    `docker stop` takes a moment instead of 10 seconds and a kill.
+  - The Docker image runs the app as the unprivileged `node` user (uid 1000).
+    The first start after updating hands an existing `/data` folder over to
+    it. If the storage doesn't allow that, the app keeps running as root and
+    says so in the log.
+  - Searching redraws the list once you pause, not on every key.
+- **Easier to use.**
+  - Closing the add/edit form with unsaved changes asks first.
+  - A full-size photo has Previous, Next and Close buttons, and the left and
+    right arrow keys move through the photos instead of the yoyos behind it.
+  - Escape closes toolbar menus and the card menu. Opening a sheet moves
+    keyboard focus into it, Tab stays inside, and closing it returns focus to
+    where you were.
+  - CSV export and backup work when the site is embedded in another page.
+  - Video links can be added to a new yoyo before its first save.
+  - A CSV import says which columns it had no field for.
 - **Insights overhaul.**
   - New playful sections: your throw archetype, Throw Roulette (a random pick
     from what's in hand, by mood), the collection in real life, and collector

@@ -11,6 +11,10 @@
 // `track` resolves to an object with `eta` as a YYYY-MM-DD string (or null).
 // It throws with a human-readable message on auth/network/not-found failures.
 
+// A carrier that stops answering must not leave the lookup hanging.
+const TIMEOUT_MS = 8000;
+const timeLimit = () => AbortSignal.timeout(TIMEOUT_MS);
+
 // ---- OAuth token cache (per carrier, refreshed before expiry) ----
 const tokenCache = {}; // carrier -> { token, exp }
 async function cachedToken(key, fetcher) {
@@ -58,6 +62,7 @@ async function upsToken(env) {
   return cachedToken('ups', async () => {
     const basic = Buffer.from(`${env.UPS_CLIENT_ID}:${env.UPS_CLIENT_SECRET}`).toString('base64');
     const r = await fetch('https://onlinetools.ups.com/security/v1/oauth/token', {
+      signal: timeLimit(),
       method: 'POST',
       headers: { Authorization: `Basic ${basic}`, 'Content-Type': 'application/x-www-form-urlencoded' },
       body: 'grant_type=client_credentials',
@@ -70,6 +75,7 @@ async function upsToken(env) {
 async function trackUPS(tn, env) {
   const token = await upsToken(env);
   const r = await fetch(`https://onlinetools.ups.com/api/track/v1/details/${encodeURIComponent(tn)}`, {
+    signal: timeLimit(),
     headers: { Authorization: `Bearer ${token}`, transId: `yoyo-${Date.now()}`, transactionSrc: 'yoyocollection' },
   });
   if (r.status === 404) throw new Error('UPS: tracking number not found');
@@ -89,6 +95,7 @@ async function trackUPS(tn, env) {
 async function uspsToken(env) {
   return cachedToken('usps', async () => {
     const r = await fetch('https://apis.usps.com/oauth2/v3/token', {
+      signal: timeLimit(),
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ grant_type: 'client_credentials', client_id: env.USPS_CLIENT_ID, client_secret: env.USPS_CLIENT_SECRET }),
@@ -101,6 +108,7 @@ async function uspsToken(env) {
 async function trackUSPS(tn, env) {
   const token = await uspsToken(env);
   const r = await fetch(`https://apis.usps.com/tracking/v3/tracking/${encodeURIComponent(tn)}?expand=DETAIL`, {
+    signal: timeLimit(),
     headers: { Authorization: `Bearer ${token}`, accept: 'application/json' },
   });
   if (r.status === 404) throw new Error('USPS: tracking number not found');
@@ -115,6 +123,7 @@ async function trackUSPS(tn, env) {
 async function fedexToken(env) {
   return cachedToken('fedex', async () => {
     const r = await fetch('https://apis.fedex.com/oauth/token', {
+      signal: timeLimit(),
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ grant_type: 'client_credentials', client_id: env.FEDEX_API_KEY, client_secret: env.FEDEX_SECRET_KEY }).toString(),
@@ -127,6 +136,7 @@ async function fedexToken(env) {
 async function trackFedEx(tn, env) {
   const token = await fedexToken(env);
   const r = await fetch('https://apis.fedex.com/track/v1/trackingnumbers', {
+    signal: timeLimit(),
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'X-locale': 'en_US' },
     body: JSON.stringify({ includeDetailedScans: false, trackingInfo: [{ trackingNumberInfo: { trackingNumber: tn } }] }),
@@ -166,7 +176,9 @@ export async function track(tn, carrier, env) {
       const res = await FNS[c](tn, env);
       if (res && (res.eta || res.status)) return res;
       lastErr = new Error(`${c.toUpperCase()}: no result`);
-    } catch (e) { lastErr = e; }
+    } catch (e) {
+      lastErr = e.name === 'TimeoutError' ? new Error(`${c.toUpperCase()} took too long to answer. Try again in a moment.`) : e;
+    }
   }
   throw lastErr || new Error('Tracking lookup failed.');
 }

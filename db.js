@@ -16,6 +16,9 @@ export const DB_PATH = process.env.DB_PATH || path.join(__dirname, 'data', 'yoyo
 fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
 
 const db = openDatabase(DB_PATH);
+// Wait for another process's short lock (a backup tool, a maintenance script)
+// instead of failing the request with "database is locked".
+db.pragma('busy_timeout = 5000');
 db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
 migrate(db);

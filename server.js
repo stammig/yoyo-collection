@@ -90,6 +90,11 @@ if (fs.existsSync(UPLOAD_DIR)) {
 
 const app = express();
 
+// Health check for Docker, NAS dashboards and uptime monitors. Registered
+// before the rate limiter and every access gate, so a private or busy site
+// still answers; it reveals nothing beyond "the process is serving".
+app.get('/healthz', (_req, res) => res.json({ ok: true }));
+
 // Optional in-memory rate limiter (per client IP). Off unless RATE_LIMIT_MAX is
 // set — handy for a public demo so a bot can't hammer it. Behind a proxy
 // (cPanel/Passenger, Cloudflare) the real client IP is the first
@@ -336,13 +341,14 @@ function failBucket(key) {
   if (!b || b.resetAt <= now) { b = { count: 0, resetAt: now + LOGIN_FAIL_WINDOW_MS }; loginFails.set(key, b); }
   return b;
 }
-function passwordMatches(given) {
-  // Hash both sides to a fixed length so the comparison is constant-time
-  // whatever the input length.
+// Hashes both sides to a fixed length so the comparison is constant-time
+// whatever the input length.
+function secretsMatch(given, expected) {
   const a = crypto.createHash('sha256').update(String(given)).digest();
-  const b = crypto.createHash('sha256').update(ADMIN_PASSWORD).digest();
+  const b = crypto.createHash('sha256').update(String(expected)).digest();
   return crypto.timingSafeEqual(a, b);
 }
+const passwordMatches = (given) => secretsMatch(given, ADMIN_PASSWORD);
 // No embedding (decided for 1.2.1), so the cookie is always SameSite=Lax: a
 // browser never sends it on another site's form post or fetch.
 function sessionCookieAttrs(req, maxAge) {
@@ -431,8 +437,14 @@ app.use((req, res, next) => {
     const [scheme, encoded] = (req.headers.authorization || '').split(' ');
     let ok = false;
     if (scheme === 'Basic' && encoded) {
-      const [u, p] = Buffer.from(encoded, 'base64').toString().split(':');
-      ok = u === AUTH_USER && p === AUTH_PASS;
+      // Only the first colon separates the two: a password may contain more.
+      const creds = Buffer.from(encoded, 'base64').toString();
+      const i = creds.indexOf(':');
+      if (i >= 0) {
+        const userOk = secretsMatch(creds.slice(0, i), AUTH_USER);
+        const passOk = secretsMatch(creds.slice(i + 1), AUTH_PASS);
+        ok = userOk && passOk;
+      }
     }
     if (!ok) {
       res.setHeader('WWW-Authenticate', 'Basic realm="Yoyo Collection"');
@@ -518,8 +530,18 @@ const escHtml = (s) => String(s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;');
 
+// The address this site was reached at, for links that leave it (CSV export,
+// link previews). Behind an https proxy the request arrives as plain http, and
+// X-Forwarded-Proto carries the original protocol.
+function requestBaseUrl(req) {
+  const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'http').split(',')[0].trim().toLowerCase();
+  return `${proto === 'https' ? 'https' : 'http'}://${req.get('host')}`;
+}
+
+// Read once: it only changes when the app is updated, which restarts it.
+const indexHtml = fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8');
+
 app.get('/y/:id', (req, res) => {
-  const indexHtml = fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8');
   res.type('html');
   const row = db.prepare('SELECT * FROM yoyos WHERE id = ? AND deleted_at IS NULL').get(req.params.id);
   // Unknown, deleted or Sold — just load the app. A link preview is fetched by
@@ -527,8 +549,7 @@ app.get('/y/:id', (req, res) => {
   if (!row || isSoldRow(row)) return res.send(indexHtml);
 
   const y = publicSafe(decorate(row), false);
-  const proto = (req.headers['x-forwarded-proto'] || req.protocol || 'http').split(',')[0].trim();
-  const base = `${proto}://${req.get('host')}`;
+  const base = requestBaseUrl(req);
   const name = `${y.brand || ''} ${y.model || ''}`.trim() || 'Yoyo';
 
   // Description: a few NON-sensitive specs (never paid/retail), plus sale info.
@@ -848,9 +869,11 @@ function cleanupVidThumbs(rows) {
 }
 
 function videosFor(yoyoId) {
-  return db
-    .prepare('SELECT * FROM videos WHERE yoyo_id = ? ORDER BY sort_order, id')
-    .all(yoyoId)
+  return shapeVideos(db.prepare('SELECT * FROM videos WHERE yoyo_id = ? ORDER BY sort_order, id').all(yoyoId));
+}
+// Turns `videos` rows into what the API returns.
+function shapeVideos(rows) {
+  return rows
     .map((v) => ({
       id: v.id,
       uuid: v.uuid,
@@ -878,12 +901,33 @@ function videosFor(yoyoId) {
 function decorate(yoyo) {
   const photos = db
     .prepare('SELECT id, uuid, filename FROM photos WHERE yoyo_id = ? ORDER BY sort_order, id')
-    .all(yoyo.id)
+    .all(yoyo.id);
+  return decorateWith(yoyo, photos, videosFor(yoyo.id));
+}
+
+// decorate() for a whole list, with one photo query and one video query in
+// total rather than two per yoyo.
+function decorateAll(yoyos) {
+  const byYoyo = (rows) => {
+    const groups = new Map();
+    for (const r of rows) {
+      const group = groups.get(r.yoyo_id);
+      if (group) group.push(r); else groups.set(r.yoyo_id, [r]);
+    }
+    return groups;
+  };
+  const photos = byYoyo(db.prepare('SELECT id, uuid, filename, yoyo_id FROM photos ORDER BY sort_order, id').all());
+  const videos = byYoyo(db.prepare('SELECT * FROM videos ORDER BY sort_order, id').all());
+  return yoyos.map((y) => decorateWith(y, photos.get(y.id) || [], shapeVideos(videos.get(y.id) || [])));
+}
+
+function decorateWith(yoyo, photoRows, videos) {
+  const photos = photoRows
     .filter((p) => isSafePhotoName(p.filename))
     .map((p) => ({ id: p.id, uuid: p.uuid, url: `/uploads/${p.filename}`, thumbUrl: `/uploads/${thumbName(p.filename)}` }));
   let custom = {};
   try { custom = JSON.parse(yoyo.custom || '{}'); } catch { /* ignore bad JSON */ }
-  return { ...yoyo, custom, percent_off: percentOff(yoyo), photos, videos: videosFor(yoyo.id) };
+  return { ...yoyo, custom, percent_off: percentOff(yoyo), photos, videos };
 }
 
 // ---- Custom fields ----
@@ -920,11 +964,12 @@ function uniqueKey(base) {
   return key;
 }
 
-// Sanitize a { key: value } object against the current field definitions.
-function sanitizeCustom(input) {
+// Sanitize a { key: value } object against the current field definitions. An
+// import or sync batch loads `defs` once and passes them in for every row.
+function sanitizeCustom(input, defs = loadFieldDefs()) {
   const src = (input && typeof input === 'object') ? input : {};
   const out = {};
-  for (const d of loadFieldDefs()) {
+  for (const d of defs) {
     const v = src[d.key];
     if (v === undefined || v === null || v === '') continue;
     if (d.type === 'number') { const n = toNumber(v); if (n != null) out[d.key] = n; }
@@ -936,13 +981,15 @@ function sanitizeCustom(input) {
 }
 
 // When a yoyo is saved with a new choice value, remember it as a dropdown option.
-function growSelectOptions(customObj) {
-  for (const d of loadFieldDefs()) {
+// `defs` is kept up to date too: a later row in the same batch that adds another
+// choice must build on this one, not overwrite it.
+function growSelectOptions(customObj, defs = loadFieldDefs()) {
+  for (const d of defs) {
     if (d.type !== 'select') continue;
     const v = customObj[d.key];
     if (v && !d.options.includes(v)) {
-      db.prepare('UPDATE field_defs SET options = ? WHERE id = ?')
-        .run(JSON.stringify([...d.options, v]), d.id);
+      d.options = [...d.options, v];
+      db.prepare('UPDATE field_defs SET options = ? WHERE id = ?').run(JSON.stringify(d.options), d.id);
     }
   }
 }
@@ -976,7 +1023,7 @@ app.get('/api/yoyos', (req, res) => {
   const editable = isOwner(req);
   const rows = db.prepare('SELECT * FROM yoyos WHERE deleted_at IS NULL ORDER BY brand, model, color').all()
     .filter((r) => editable || !isSoldRow(r));
-  res.json(rows.map((r) => publicSafe(decorate(r), editable)));
+  res.json(decorateAll(rows).map((y) => publicSafe(y, editable)));
 });
 
 app.get('/api/yoyos/:id', (req, res) => {
@@ -1107,7 +1154,11 @@ function touchYoyo(id) {
 
 app.post('/api/yoyos/:id/photos', upload.array('photos', 12), async (req, res) => {
   const yoyo = db.prepare('SELECT id FROM yoyos WHERE id = ? AND deleted_at IS NULL').get(req.params.id);
-  if (!yoyo) return res.status(404).json({ error: 'Not found' });
+  if (!yoyo) {
+    // The upload is already on disk by now, and no row will ever point at it.
+    for (const f of req.files || []) fs.rmSync(uploadPath(f.filename), { force: true });
+    return res.status(404).json({ error: 'Not found' });
+  }
 
   const maxRow = db
     .prepare('SELECT COALESCE(MAX(sort_order), -1) AS m FROM photos WHERE yoyo_id = ?')
@@ -1385,6 +1436,7 @@ app.post('/api/sync/push', (req, res) => {
   const now = nowSql();
   const results = [];
   const removedPhotos = []; // files to delete once the transaction commits
+  const defs = loadFieldDefs();
 
   db.transaction(() => {
     for (const rec of incoming) {
@@ -1401,7 +1453,7 @@ app.post('/api/sync/push', (req, res) => {
 
       const y = sanitizeYoyo(rec);
       const customObj = sanitizeSyncCustom(rec.custom);
-      growSelectOptions(customObj);
+      growSelectOptions(customObj, defs);
       y.custom = JSON.stringify(customObj);
 
       const existing = db.prepare('SELECT * FROM yoyos WHERE lower(uuid) = lower(?)').get(uuid);
@@ -1465,11 +1517,18 @@ app.post('/api/sync/photos/:yoyoUuid/:photoUuid', (req, res, next) => {
   if (!UUID_RE.test(req.params.yoyoUuid) || !UUID_RE.test(req.params.photoUuid)) {
     return res.status(400).json({ error: 'Bad identifier.' });
   }
+  // The upload is saved as <photoUuid>.<ext>, so it would replace a file of that
+  // name even if the request were refused afterwards. Settle whose photo this
+  // is first.
+  const yoyo = db.prepare('SELECT id FROM yoyos WHERE lower(uuid) = lower(?) AND deleted_at IS NULL').get(req.params.yoyoUuid);
+  if (!yoyo) return res.status(404).json({ error: 'Yoyo not found.' });
+  const photo = db.prepare('SELECT yoyo_id FROM photos WHERE lower(uuid) = lower(?)').get(req.params.photoUuid);
+  if (photo && photo.yoyo_id !== yoyo.id) return res.status(409).json({ error: 'That photo belongs to another yoyo.' });
   next();
 }, uploadSyncPhoto.single('photo'), async (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'No photo uploaded.' });
   const yoyo = db.prepare('SELECT id FROM yoyos WHERE lower(uuid) = lower(?) AND deleted_at IS NULL').get(req.params.yoyoUuid);
-  if (!yoyo) {
+  if (!yoyo) { // deleted while the photo was uploading
     // basename() keeps this strictly inside UPLOAD_DIR even though the filename
     // is already a validated uuid (see the UUID_RE guard above).
     fs.rmSync(uploadPath(path.basename(req.file.filename)), { force: true });
@@ -1787,7 +1846,7 @@ const unescapeFormula = (v) => (typeof v === 'string' && /^'(?:[=@\t\r+-])/.test
 app.get('/api/export.csv', (req, res) => {
   if (!isOwner(req)) return res.status(403).json({ error: 'Log in to export.' });
   const rows = db.prepare('SELECT * FROM yoyos WHERE deleted_at IS NULL ORDER BY brand, model, color').all();
-  const base = `${req.protocol}://${req.get('host')}`;
+  const base = requestBaseUrl(req);
 
   // Headers = built-in columns, then custom-field labels, then Photos + id.
   const defs = loadFieldDefs();
@@ -1847,7 +1906,8 @@ app.post('/api/import', uploadCsv.single('file'), (req, res) => {
   // Accept the corrected spelling too.
   headerToField['response type'] = 'response_type';
   // Custom-field columns are matched by their label.
-  const customByHeader = new Map(loadFieldDefs().map((d) => [d.label.toLowerCase().trim(), d]));
+  const defs = loadFieldDefs();
+  const customByHeader = new Map(defs.map((d) => [d.label.toLowerCase().trim(), d]));
 
   const insertSql = db.prepare(INSERT_SQL);
   const findSql = db.prepare('SELECT id, brand, model FROM yoyos WHERE id = ? AND deleted_at IS NULL');
@@ -1866,6 +1926,10 @@ app.post('/api/import', uploadCsv.single('file'), (req, res) => {
   const presentCols = [];
   let hasInHand = false, hasFavorite = false;
   const presentCustomKeys = [];
+  // Columns we have no place for are reported back, so data that didn't come in
+  // isn't lost silently. The ones our own export computes don't count.
+  const ignoredColumns = [];
+  const notData = new Set(['uuid', ...CSV_MAP.filter(([, f]) => !f).map(([h]) => h.toLowerCase())]);
   for (const h of headerKeys) {
     const norm = String(h).toLowerCase().trim();
     const f = headerToField[norm];
@@ -1874,6 +1938,7 @@ app.post('/api/import', uploadCsv.single('file'), (req, res) => {
     else if (f === 'favorite') hasFavorite = true;
     else if (f) presentCols.push(f);
     else if (customByHeader.has(norm)) presentCustomKeys.push(customByHeader.get(norm).key);
+    else if (norm && !notData.has(norm)) ignoredColumns.push(String(h).trim());
   }
   const updateCols = [...presentCols];
   if (hasInHand) updateCols.push('in_hand');
@@ -1911,8 +1976,8 @@ app.post('/api/import', uploadCsv.single('file'), (req, res) => {
         else if (customByHeader.has(norm)) customIn[customByHeader.get(norm).key] = value;
       }
 
-      const sc = sanitizeCustom(customIn);
-      growSelectOptions(sc);
+      const sc = sanitizeCustom(customIn, defs);
+      growSelectOptions(sc, defs);
       const y = sanitizeYoyo(mapped);
       y.in_hand = truthy(mapped.in_hand) ? 1 : 0;
       y.favorite = truthy(mapped.favorite) ? 1 : 0;
@@ -1969,7 +2034,7 @@ app.post('/api/import', uploadCsv.single('file'), (req, res) => {
   });
   run(records);
 
-  res.json({ created, updated, skipped, total: records.length });
+  res.json({ created, updated, skipped, total: records.length, ignoredColumns });
 });
 
 // ---- API: full backup / restore (database + photos as one .zip) ----
@@ -2342,3 +2407,21 @@ server.on('error', (err) => {
   }
   process.exit(1);
 });
+
+// Docker, systemd and Ctrl+C all ask nicely first. Let requests in hand finish,
+// then close the database so its write-ahead log is folded back in. A request
+// that outlasts the grace period (Docker kills after 10 seconds) is cut off.
+const SHUTDOWN_GRACE_MS = 8000;
+let stopping = false;
+function shutDown() {
+  if (stopping) return;
+  stopping = true;
+  const finish = () => {
+    try { db.close(); } catch (err) { console.error('closing the database:', err.message); }
+    process.exit(0);
+  };
+  server.close(finish);
+  setTimeout(finish, SHUTDOWN_GRACE_MS).unref();
+}
+process.on('SIGTERM', shutDown);
+process.on('SIGINT', shutDown);

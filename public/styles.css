@@ -1124,6 +1124,15 @@ body.read-only .card-actions { display: none; }
    ============================================================ */
 .lightbox { position: fixed; inset: 0; z-index: 300; background: rgba(0,0,0,0.88); display: flex; align-items: center; justify-content: center; cursor: zoom-out; }
 .lightbox img { max-width: 92vw; max-height: 92vh; border-radius: 8px; }
+.lightbox-btn { position: absolute; width: 44px; height: 44px; display: grid; place-items: center; border: none; border-radius: 50%; background: rgba(0,0,0,0.55); color: #fff; font-size: 1.5rem; line-height: 1; cursor: pointer; }
+.lightbox-btn:hover { background: rgba(0,0,0,0.8); }
+.lightbox-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; border-radius: 50%; }
+.lightbox-prev { left: 14px; top: calc(50% - 22px); }
+.lightbox-next { right: 14px; top: calc(50% - 22px); }
+.lightbox-close { right: 14px; top: 14px; font-size: 1rem; }
+.lightbox-count { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); padding: 4px 12px; border-radius: 999px; background: rgba(0,0,0,0.55); color: #fff; font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+/* Focus lands on the sheet when it opens; the ring belongs on its controls. */
+.modal-card:focus-visible { outline: none; }
 
 /* ============================================================
    External video embeds (YouTube / Instagram)
