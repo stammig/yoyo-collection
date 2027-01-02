@@ -22,7 +22,33 @@ changes app behavior gets an entry — newest first.
     back as it was.
   - Purchase date and seller are now editable in the Ledger like the other
     cells (the date with a date picker).
-
+- **Find missing details.** A button on the Audit bar (owner-only) searches the
+  web for the empty specs and dates of the yoyos in view, or of every yoyo with
+  gaps, and lets you store what it finds after checking each source.
+  - Where it looks: the link in the Seller field, the maker's own shop
+    (Shopify, Big Cartel, WooCommerce, Squarespace and Wix stores), any extra
+    links you paste, the store it was bought from, yoyoarchive.org and the
+    Museum of Yo-Yo History, other retailers, Amazon (only for yoyos bought
+    there) and the yoyo fandom wiki. The archives, retailers, Amazon and the
+    wiki each have a switch. The first source with a value wins. A close match
+    is tagged **sure**; a looser one, or sources that disagree, is tagged
+    **check**.
+  - Progress shows a spinner, an elapsed clock, the yoyo being searched and a
+    rough time left. The window can be closed and reopened while it runs, and
+    **Stop** ends it.
+  - The review lists every value with its source link and the text it was
+    read from. Tick what to store, or type a different value in **Use instead**
+    after checking the link. Storing changes only the ticked cells, through the
+    normal save. A switch (on by default) adds a **Details found online** entry
+    to each stored yoyo's timeline with the link and what it gave.
+  - The last results are kept on disk, so **Last results** reopens them later,
+    even after a restart. Fetched pages are cached beside the database so a
+    rerun is quick; **What is already searched** shows the cache size and a
+    **Clear** button.
+  - No API keys and no new dependency: the search is `tools/fill-specs.mjs`, a
+    plain crawler that also runs from the command line and writes a review CSV,
+    an importable CSV of sure values, and a report. One search runs at a time,
+    and it is refused in demo and read-only modes.
 - **Throw log ("used today").** Mark a yoyo as thrown today from its detail
   sheet, or select several in the Collection and choose **Used today**. Forgot
   a day? Tap it in the detail sheet's 12-week strip or its calendar. From the
