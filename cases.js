@@ -3,7 +3,8 @@
 // Writes are covered by the write gate in server.js; the read checks isOwner
 // itself, because GETs bypass that gate.
 
-export const CASE_SIZES = [12, 24];
+export const CASE_SIZES = [1, 2, 3, 6, 7, 9, 12, 24, 28, 40, 56]; // the page's are CASE_COLS in public/cases.js
+const SIZE_ERROR = `A case has ${CASE_SIZES.slice(0, -1).join(', ')} or ${CASE_SIZES.at(-1)} slots.`;
 const NAME_MAX = 80;
 // A yoyo that can sit in a case: not deleted, not sold, and not just wished for.
 const OWNED = "y.deleted_at IS NULL AND y.wishlist = 0 AND lower(trim(y.sale_status)) != 'sold'";
@@ -40,7 +41,7 @@ export function mountCases(app, db, { isOwner }) {
     const name = cleanName(req.body?.name);
     const slots = Number(req.body?.slots);
     if (!name) return res.status(400).json({ error: 'Give the case a name.' });
-    if (!CASE_SIZES.includes(slots)) return res.status(400).json({ error: 'A case has 12 or 24 slots.' });
+    if (!CASE_SIZES.includes(slots)) return res.status(400).json({ error: SIZE_ERROR });
     const { lastInsertRowid } = db.prepare('INSERT INTO cases (name, slots) VALUES (?, ?)').run(name, slots);
     res.status(201).json(shape(db, getCase(lastInsertRowid)));
   });
@@ -52,7 +53,7 @@ export function mountCases(app, db, { isOwner }) {
     const name = req.body?.name === undefined ? c.name : cleanName(req.body.name);
     const slots = req.body?.slots === undefined ? c.slots : Number(req.body.slots);
     if (!name) return res.status(400).json({ error: 'Give the case a name.' });
-    if (!CASE_SIZES.includes(slots)) return res.status(400).json({ error: 'A case has 12 or 24 slots.' });
+    if (!CASE_SIZES.includes(slots)) return res.status(400).json({ error: SIZE_ERROR });
     if (loadItems(db, c.id).some((i) => i.slot >= slots)) {
       return res.status(409).json({ error: `Some yoyos are past slot ${slots}. Move them first.` });
     }

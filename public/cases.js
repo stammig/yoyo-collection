@@ -10,6 +10,13 @@ let displayCases = [];     // [{ id, name, slots, items: [{ slot, yoyo_id }] }]
 let casesError = '';
 let casePick = null;       // { yoyo: id } or { caseId, slot } for an empty slot
 let caseTraySearch = '';
+let newCaseSlots = 12;     // the size picked for the next new case
+
+// Each size a case can have (the server's are CASE_SIZES in cases.js), and how
+// many slots it shows side by side.
+const CASE_COLS = { 1: 1, 2: 2, 3: 3, 6: 3, 7: 7, 9: 3, 12: 4, 24: 6, 28: 7, 40: 8, 56: 8 };
+const caseSizeOptions = (current) => Object.keys(CASE_COLS).map((n) =>
+  `<option value="${n}"${Number(n) === current ? ' selected' : ''}>${n} ${n === '1' ? 'slot' : 'slots'}</option>`).join('');
 
 async function loadCases() {
   if (!isOwnerState) { displayCases = []; return; }
@@ -59,12 +66,12 @@ function caseHTML(c) {
   const slots = Array.from({ length: c.slots }, (_, n) => caseSlotHTML(c, n, bySlot.get(n))).join('');
   const tools = canEditState ? `<div class="case-tools">
       <button type="button" class="btn btn-ghost btn-sm" data-case-act="rename" data-id="${c.id}">Rename</button>
-      <button type="button" class="btn btn-ghost btn-sm" data-case-act="resize" data-id="${c.id}">Make ${c.slots === 12 ? 24 : 12} slots</button>
+      <select class="select select-sm" data-case-size="${c.id}" aria-label="Size of ${esc(c.name)}">${caseSizeOptions(c.slots)}</select>
       <button type="button" class="btn btn-danger btn-sm" data-case-act="delete" data-id="${c.id}">Delete</button>
     </div>` : '';
   return `<section class="case" aria-label="${esc(c.name)}">
       <header class="case-head"><h2>${esc(c.name)}</h2><span class="case-count">${c.items.length} of ${c.slots} filled</span>${tools}</header>
-      <div class="case-grid" data-slots="${c.slots}">${slots}</div>
+      <div class="case-grid${CASE_COLS[c.slots] > 4 ? ' small-slots' : ''}" style="--cols: ${CASE_COLS[c.slots]}">${slots}</div>
     </section>`;
 }
 
@@ -98,8 +105,8 @@ function renderCases() {
   if (casePick?.yoyo && !yoyos.some((y) => y.id === casePick.yoyo)) casePick = null;
   if (casePick?.caseId != null && !displayCases.some((c) => c.id === casePick.caseId && casePick.slot < c.slots)) casePick = null;
   const bar = canEditState ? `<div class="case-bar">
-      <button type="button" class="btn" data-case-act="new" data-slots="12">New 12-slot case</button>
-      <button type="button" class="btn" data-case-act="new" data-slots="24">New 24-slot case</button>
+      <select class="select" id="newCaseSlots" aria-label="Size of the new case">${caseSizeOptions(newCaseSlots)}</select>
+      <button type="button" class="btn" data-case-act="new">New case</button>
     </div>` : '';
   if (casesError || !displayCases.length) {
     wrap.innerHTML = bar + `<div class="empty"><strong>${casesError ? 'Could not load your cases' : 'No display cases yet'}</strong>
@@ -159,12 +166,11 @@ async function caseAction(btn) {
   else if (act === 'out') takeOutOfCase(casePick.yoyo);
   else if (act === 'new') {
     const name = await promptDialog({ title: 'Name this case', placeholder: 'e.g. Living room shelf', confirmText: 'Create' });
-    if (name) changeCases('/api/cases', 'POST', { name, slots: Number(btn.dataset.slots) });
+    if (name) changeCases('/api/cases', 'POST', { name, slots: newCaseSlots });
   } else if (act === 'rename') {
     const name = await promptDialog({ title: 'Rename this case', value: c.name });
     if (name) changeCases(`/api/cases/${c.id}`, 'PUT', { name });
-  } else if (act === 'resize') changeCases(`/api/cases/${c.id}`, 'PUT', { slots: c.slots === 12 ? 24 : 12 });
-  else if (act === 'delete') {
+  } else if (act === 'delete') {
     const ok = await confirmDialog({ title: `Delete “${c.name}”?`, message: 'The yoyos in it stay in your collection.', confirmText: 'Delete', danger: true });
     if (ok) changeCases(`/api/cases/${c.id}`, 'DELETE');
   }
@@ -196,6 +202,13 @@ document.addEventListener('DOMContentLoaded', () => {
     if (e.key === 'Escape' && casePick) { casePick = null; rerenderCases(); return; }
     const el = thing(e);
     if (el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); activate(el); }
+  });
+  wrap.addEventListener('change', (e) => {
+    if (e.target.id === 'newCaseSlots') newCaseSlots = Number(e.target.value);
+    const id = e.target.dataset.caseSize;
+    if (!id) return;
+    if (demoModeState) renderCases(); // changeCases() refuses; show the real size again
+    changeCases(`/api/cases/${id}`, 'PUT', { slots: Number(e.target.value) }, `[data-case-size="${id}"]`);
   });
   wrap.addEventListener('input', (e) => {
     if (e.target.id !== 'caseTraySearch') return;
