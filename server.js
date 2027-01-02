@@ -520,7 +520,19 @@ app.use('/uploads', (req, res, next) => {
   res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox");
   next();
 }, express.static(UPLOAD_DIR, { maxAge: '365d', immutable: true, dotfiles: 'ignore' }));
-app.use(express.static(path.join(__dirname, 'public')));
+
+// The page, read once: it only changes when the app is updated, which restarts
+// it. Its scripts and styles are linked with their content hash, because some
+// hosts (LiteSpeed on cPanel) serve public/ themselves with a long cache. An
+// old script running in the new page would break it until that cache expired.
+const PUBLIC_DIR = path.join(__dirname, 'public');
+const indexHtml = fs.readFileSync(path.join(PUBLIC_DIR, 'index.html'), 'utf8')
+  .replace(/((?:src|href)="(\/[^"?]+\.(?:js|css)))"/g, (_, attr, file) => {
+    const hash = crypto.createHash('sha256').update(fs.readFileSync(path.join(PUBLIC_DIR, file))).digest('hex');
+    return `${attr}?v=${hash.slice(0, 12)}"`;
+  });
+app.get(['/', '/index.html'], (_req, res) => res.set('Cache-Control', 'no-cache').type('html').send(indexHtml));
+app.use(express.static(PUBLIC_DIR));
 
 // ---- Shareable per-yoyo page (/y/:id) ----
 // Serves the SPA but with per-yoyo Open Graph / Twitter tags injected into the
@@ -539,11 +551,8 @@ function requestBaseUrl(req) {
   return `${proto === 'https' ? 'https' : 'http'}://${req.get('host')}`;
 }
 
-// Read once: it only changes when the app is updated, which restarts it.
-const indexHtml = fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8');
-
 app.get('/y/:id', (req, res) => {
-  res.type('html');
+  res.set('Cache-Control', 'no-cache').type('html');
   const row = db.prepare('SELECT * FROM yoyos WHERE id = ? AND deleted_at IS NULL').get(req.params.id);
   // Unknown, deleted or Sold — just load the app. A link preview is fetched by
   // a chat app's bot, never the owner, so it only ever shows the public view.
