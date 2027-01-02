@@ -1221,6 +1221,16 @@ body.read-only .card-actions { display: none; }
 .sale-badge.sale { background: var(--green); }
 .sale-badge.trade { background: var(--accent); }
 .sale-badge.both { background: var(--gold); }
+.sale-bst { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 16px; }
+.sale-bst .hint { margin: 0; }
+.bst-card { max-width: 680px; }
+.bst-card textarea { width: 100%; resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.8rem; line-height: 1.5; }
+.bst-checks { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 12px 0; }
+.bst-check { display: inline-flex; align-items: center; gap: 7px; font-size: 0.86rem; }
+.bst-check input { width: auto; }
+.wish-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin: 0 0 16px; }
+.wish-bar .sale-intro { margin: 0; }
+.wish-heading { margin: 32px 0 6px; font-size: 1.2rem; }
 .sale-body { padding: 10px 12px 12px; }
 .sale-brand { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 600; }
 .sale-model { font-weight: 600; font-size: 0.95rem; line-height: 1.2; margin-top: 1px; }
@@ -1792,3 +1802,89 @@ body.read-only #saleSelectBtn { display: none !important; }
 /* "Already in your collection", under Brand and Model */
 .duplicate-hint { grid-column: 1 / -1; margin: 0; padding: 7px 12px; border-radius: 10px; background: var(--gold-soft); color: var(--gold-deep, var(--text)); font-size: 0.84rem; }
 .photo-thumb.pending { cursor: default; }
+
+/* Insurance catalog: a sheet of paper on screen, and the only thing printed
+   while it is open. Plain black on white in every design. */
+.catalog-card { width: min(980px, 96vw); }
+.catalog-open-btn { margin-top: 12px; }
+.catalog-options { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 12px 22px; border-bottom: 1px solid var(--separator); }
+.catalog-options input[type="text"] { flex: 1 1 200px; min-width: 0; }
+.catalog-paper { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 28px; background: #fff; color: #111; font: 13px/1.4 var(--font); }
+.cat-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px 32px; padding-bottom: 12px; border-bottom: 2px solid #111; }
+.cat-head h1 { font: 700 24px/1.2 var(--font); color: #111; margin: 0; }
+.cat-head p { margin: 4px 0 0; color: #444; }
+.cat-head dl { display: flex; gap: 28px; margin: 0; }
+.cat-head dt { font-size: 11px; color: #555; }
+.cat-head dd { margin: 0; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.cat-table { width: 100%; min-width: 620px; border-collapse: collapse; }
+.cat-table th { text-align: left; font-size: 11px; font-weight: 600; color: #555; padding: 8px 8px 6px; border-bottom: 1px solid #999; }
+.cat-table td { vertical-align: top; padding: 8px; border-bottom: 1px solid #ddd; overflow-wrap: anywhere; }
+.cat-table td div { color: #444; }
+.cat-table .cat-n { color: #777; width: 1%; overflow-wrap: normal; }
+.cat-table .cat-photo { width: 76px; }
+.cat-photo img { display: block; width: 60px; height: 60px; object-fit: cover; border-radius: 4px; }
+.cat-table .cat-num { text-align: right; white-space: nowrap; overflow-wrap: normal; font-variant-numeric: tabular-nums; }
+.cat-value small { display: block; color: #555; font-size: 11px; }
+.cat-note { margin: 12px 0 0; color: #555; font-size: 11px; }
+@media print {
+  @page { margin: 14mm; @bottom-right { content: counter(page) " / " counter(pages); font: 9pt sans-serif; color: #555; } }
+  body.catalog-open { height: auto; min-height: 0; background: #fff; }
+  body.catalog-open > :not(#catalogModal) { display: none !important; }
+  body.catalog-open #catalogModal { position: static; display: block; height: auto; padding: 0; overflow: visible; }
+  body.catalog-open #catalogModal :is(.modal-backdrop, .modal-head, .catalog-options) { display: none; }
+  body.catalog-open .catalog-card { display: block; width: auto; max-height: none; margin: 0; overflow: visible; background: #fff; border: none; border-radius: 0; box-shadow: none; }
+  .catalog-paper { padding: 0; overflow: visible; font-size: 9.5pt; }
+  .cat-table { min-width: 0; }
+  .cat-table tr, .cat-note { break-inside: avoid; }
+}
+
+/* ── Display cases ── */
+.case-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+.case-layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 26px; align-items: start; }
+.case-layout.no-tray { grid-template-columns: minmax(0, 1fr); }
+.case-list { display: grid; gap: 26px; max-width: 980px; }
+.case-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-bottom: 10px; }
+.case-head h2 { margin: 0; font-size: 22px; overflow-wrap: anywhere; }
+.case-count { color: var(--muted); font-size: 13px; }
+.case-tools { display: flex; flex-wrap: wrap; margin-left: auto; }
+.case-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding: 14px; border-radius: var(--radius-lg); background: var(--surface); border: 1px solid var(--border); }
+.case-grid[data-slots="24"] { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.case-slot { position: relative; aspect-ratio: 1; display: grid; place-items: center; border-radius: var(--radius); background: var(--surface-3); overflow: hidden; }
+.case-slot[role="button"], .tray-item { cursor: pointer; }
+.case-slot .case-thumb { width: 100%; height: 100%; object-fit: cover; display: block; }
+.case-slot div.case-thumb, .tray-item div.case-thumb { background: var(--faint); -webkit-mask: var(--yoyo-mask); mask: var(--yoyo-mask); }
+.case-slot div.case-thumb { width: 45%; height: 45%; margin-bottom: 14px; }
+.case-num { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.case-cap { position: absolute; inset: auto 0 0; padding: 4px 8px; background: color-mix(in srgb, var(--surface) 88%, transparent); color: var(--text); font-size: 12.5px; line-height: 1.3; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.case-slot.picked, .tray-item.picked { outline: 3px solid var(--accent); outline-offset: 1px; }
+.case-slot.drop, .case-tray.drop { outline: 3px dashed var(--accent); outline-offset: 1px; }
+.case-tray { position: sticky; top: calc(var(--topbar-h, 0px) + var(--toolbar-h, 0px) + 10px); display: flex; flex-direction: column; gap: 12px; max-height: calc(100vh - var(--topbar-h, 0px) - var(--toolbar-h, 0px) - 30px); padding: 16px; border-radius: var(--radius-lg); background: var(--surface-2); border: 1px solid var(--border); }
+.tray-status { font-size: 14px; min-height: 3em; }
+.tray-acts { display: flex; flex-wrap: wrap; margin-left: -12px; }
+.tray-head h3 { margin: 0 0 8px; font-size: 17px; }
+.tray-head input { width: 100%; }
+.tray-list { display: grid; gap: 4px; overflow-y: auto; margin: 0 -6px; padding: 4px 6px; }
+.tray-item { display: flex; align-items: center; gap: 10px; padding: 6px; border-radius: 12px; }
+.tray-item:hover { background: var(--hover); }
+.tray-item .case-thumb { flex: none; width: 44px; height: 44px; border-radius: 50%; object-fit: cover; }
+.tray-name { min-width: 0; line-height: 1.3; }
+.tray-name strong, .tray-name small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tray-name small { color: var(--muted); }
+/* Narrow: the tray is a strip along the bottom, so a slot and a yoyo are both in reach. */
+@media (max-width: 900px) {
+  .case-layout { grid-template-columns: minmax(0, 1fr); }
+  .case-tray { top: auto; bottom: 8px; gap: 8px; padding: 12px; box-shadow: var(--shadow); z-index: 5; }
+  .tray-status { min-height: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; }
+  .tray-head { display: flex; align-items: center; gap: 12px; }
+  .tray-head h3 { margin: 0; white-space: nowrap; }
+  .tray-list { display: flex; overflow-x: auto; }
+  .tray-item { flex: none; flex-direction: column; width: 76px; gap: 4px; text-align: center; }
+  .tray-name { width: 100%; font-size: 12px; }
+  .tray-name small { display: none; }
+}
+@media (max-width: 560px) {
+  .case-grid { gap: 6px; padding: 8px; }
+  .case-grid[data-slots="24"] .case-cap { display: none; }
+  .case-grid[data-slots="24"] div.case-thumb { margin-bottom: 0; }
+  .case-slot { border-radius: 10px; }
+}

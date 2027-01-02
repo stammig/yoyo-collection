@@ -58,9 +58,10 @@ test('duplicates: same brand and model, whatever the case and spacing', () => {
     { id: 2, brand: 'clyw', model: ' chief ', color: 'Red' },
     { id: 3, brand: 'CLYW', model: 'Chief 2' },
     { id: 4, brand: 'CLYW', model: 'Chief', sale_status: 'Sold' },
+    { id: 5, brand: 'CLYW', model: 'Chief', wishlist: 1 },
   ];
   const ids = (...a) => plain(duplicatesOf(list, ...a).map((y) => y.id));
-  assert.deepEqual(ids('Clyw ', 'CHIEF'), [1, 2], 'sold ones are no longer in the collection');
+  assert.deepEqual(ids('Clyw ', 'CHIEF'), [1, 2], 'sold and wished-for ones are not in the collection');
   assert.deepEqual(ids('CLYW', 'Chief', 1), [2], 'never the one being edited');
   assert.deepEqual(ids('CLYW', ''), []);
   assert.deepEqual(ids('', 'Chief'), []);

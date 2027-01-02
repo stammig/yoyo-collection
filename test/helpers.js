@@ -1,9 +1,11 @@
 // Starts a real server on a throwaway database and upload dir, so tests
 // exercise the actual routes. Each call gets its own port and temp folder.
 import { spawn } from 'node:child_process';
+import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -54,3 +56,16 @@ export function csvForm(text) {
   fd.append('file', new Blob([text], { type: 'text/csv' }), 'import.csv');
   return { method: 'POST', body: fd };
 }
+
+// public/app.js is a plain browser script, so functions to test are lifted out
+// of it by name and run on their own.
+const src = fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+// A top-level declaration: one line, or everything up to its closing line.
+function lift(name) {
+  const at = src.search(new RegExp(`^(function|const|let) ${name}\\b`, 'm'));
+  assert.ok(at >= 0, `${name} is in app.js`);
+  const first = src.slice(at, src.indexOf('\n', at));
+  if (/[;}]\s*(\/\/.*)?$/.test(first)) return first;
+  return src.slice(at, at + src.slice(at).search(/^[}\]]\)?;?$/m)) + src.slice(at).match(/^[}\]]\)?;?$/m)[0];
+}
+export const liftFromApp = (names) => vm.runInNewContext(`${names.map(lift).join('\n')}\n({ ${names.join(', ')} })`);

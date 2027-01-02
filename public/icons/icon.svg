@@ -1,0 +1,9 @@
+<!-- The app icon: the header's brand mark (an accent disc with a small hole) on
+     the page's ground color. The disc stays inside the middle 80%, so a phone
+     that masks icons to a circle doesn't cut it. The PNGs beside this file are
+     rendered from it: 180 for iPhone, 192 and 512 for the manifest. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#f1ebdf"/>
+  <circle cx="256" cy="256" r="184" fill="#2e6f6b"/>
+  <circle cx="256" cy="256" r="63" fill="#f1ebdf"/>
+</svg>

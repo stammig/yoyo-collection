@@ -18,7 +18,34 @@ changes app behavior gets an entry — newest first.
   - ⌘V / Ctrl+V in the add/edit form adds a copied picture. Photos can be
     added to a new yoyo before its first save.
   - The form mentions when a brand and model are already in your collection.
+- **Wishlist.** Yoyos you want but don't own have their own page, apart from
+  Arrivals.
+  - They don't count toward your collection, Insights or spending.
+  - **Got it** moves one into the collection, **Ordered it** into Arrivals. A
+    yoyo that's on order has **Move to wishlist**; Bulk edit does several.
+  - Private unless you turn on **Settings → Public wishlist**, which adds a
+    "Looking for" list to the public For Sale page, without prices.
+  - The CSV has an "On Wishlist" column. Publishing from the Apple apps and
+    syncing from Android leave the wishlist in place.
+- **BST posts.** **Copy BST post** on For Sale writes one post with every yoyo
+  shown (or selected): a table for Reddit, or text for Discord and forums, with
+  a link to each yoyo's page. Sale notes and your wishlist can be included.
+- **Insurance catalog.** A printable list of what you own, with photos, serial
+  numbers, condition, purchase details, price paid and value, and the totals.
+  Open it from the ••• menu or from Insights, then print it or save it as a PDF.
+  Only the owner can open it.
+- **Add to a phone's home screen.** The site has an app icon and opens full
+  screen. There is no offline cache, so updates still show up right away.
+- **Display cases.** A new owner-only Cases page shows each real case or shelf
+  as a 12- or 24-slot grid. Drag yoyos into their slots, or pick a yoyo and a
+  slot (this also works by keyboard and touch). Dropping onto a taken slot
+  swaps the two when the yoyo came from another slot. A yoyo's details say
+  where it is kept. Backups include cases, and publishing from the Apple apps
+  or syncing from Android leaves them in place.
 - **Fixes.**
+  - After an update, browsers load the new scripts and styles right away. On
+    hosts that cache those files for days, returning visitors kept the old
+    ones, and photos without a thumbnail showed as blank.
   - Uploading photos to a yoyo that no longer exists doesn't leave the files
     behind on disk.
   - A synced photo whose id belongs to another yoyo is refused (409) before it

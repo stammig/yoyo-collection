@@ -14,6 +14,14 @@
   <link rel="stylesheet" href="/fonts.css" />
   <link rel="stylesheet" href="/styles.css" />
   <link rel="stylesheet" href="/themes/modernist.css" />
+  <!-- Installable on a phone's home screen. use-credentials: on a site behind
+       AUTH_USER the browser would otherwise ask for the manifest without the
+       password. No service worker on purpose: an offline cache would keep
+       serving old files after an update. -->
+  <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials" />
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-title" content="Yoyos" />
+  <meta name="theme-color" content="#f1ebdf" />
 </head>
 <body>
   <div class="app-shell">
@@ -27,8 +35,10 @@
         <button class="nav-item active" data-view="collection"><span>Collection</span></button>
         <button class="nav-item" data-view="gallery" id="navGallery"><span>Gallery</span></button>
         <button class="nav-item hidden" data-view="arrivals" id="navArrivals"><span>Arrivals</span></button>
+        <button class="nav-item hidden" data-view="wishlist" id="navWishlist"><span>Wishlist</span></button>
         <button class="nav-item" data-view="sale" id="navSale"><span>For sale</span></button>
         <button class="nav-item hidden" data-view="sold" id="navSold"><span>Sold</span></button>
+        <button class="nav-item hidden" data-view="cases" id="navCases"><span>Cases</span></button>
         <button class="nav-item" data-view="insights"><span>Insights</span></button>
       </nav>
       <div class="topbar-right">
@@ -39,6 +49,7 @@
           <div id="dataPanel" class="popover popover-menu hidden">
             <a id="exportBtn" class="pop-action" href="/api/export.csv">Export CSV</a>
             <button type="button" id="importBtn" class="pop-action">Import CSV…</button>
+            <button type="button" id="catalogBtn" class="pop-action">Insurance catalog…</button>
             <div class="pop-sep"></div>
             <a id="backupBtn" class="pop-action" href="/api/backup.zip">Download backup</a>
             <button type="button" id="restoreBtn" class="pop-action">Restore backup…</button>
@@ -173,10 +184,17 @@
         <!-- ============ Arrivals ============ -->
         <section id="viewArrivals" class="view hidden"></section>
 
+        <!-- ============ Wishlist ============ -->
+        <section id="viewWishlist" class="view hidden"></section>
+
         <!-- ============ For Sale ============ -->
         <section id="viewSale" class="view hidden">
           <div id="saleNotesWrap"></div>
           <section class="stats hidden" id="saleStats"></section>
+          <div class="sale-bst hidden" id="saleBst">
+            <button type="button" id="saleBstBtn" class="btn btn-primary btn-sm">Copy BST post…</button>
+            <span class="hint">One post with every yoyo shown below, for Reddit, Discord or a forum.</span>
+          </div>
           <div class="controls sale-controls hidden" id="saleControls">
             <input type="search" id="saleSearch" class="search" aria-label="Search for-sale items" placeholder="Search brand, model, color…" />
             <select id="saleStatusFilter" class="select select-sm" aria-label="Filter by status">
@@ -213,6 +231,9 @@
 
         <!-- ============ Sold ============ -->
         <section id="viewSold" class="view hidden"></section>
+
+        <!-- ============ Display cases ============ -->
+        <section id="viewCases" class="view hidden"></section>
 
         <!-- ============ Insights ============ -->
         <section id="viewInsights" class="view hidden"></section>
@@ -278,6 +299,7 @@
             </div>
             <div class="field span2 toggles">
               <label class="switch"><input type="checkbox" name="in_hand" /><span class="track"></span><span class="switch-label">In hand</span></label>
+              <label class="switch"><input type="checkbox" name="wishlist" /><span class="track"></span><span class="switch-label">Wishlist</span></label>
               <label class="switch fav"><input type="checkbox" name="favorite" /><span class="track"></span><span class="switch-label">★ Favorite</span></label>
               <label class="switch"><input type="checkbox" name="retired" /><span class="track"></span><span class="switch-label">Retired</span></label>
             </div>
@@ -492,6 +514,16 @@
           </div>
         </section>
 
+        <section class="form-section" id="publicWishlistAdmin">
+          <header class="fs-head"><span class="fs-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></span>
+            <div><h3>Public wishlist</h3><p>Let people know what you’re after</p></div>
+          </header>
+          <p class="hint">Shows your wishlist as “Looking for” on the public For Sale page. Prices and who you’d buy from stay private.</p>
+          <div class="settings-toolbar">
+            <label class="switch"><input type="checkbox" id="publicWishlistToggle" /><span class="track"></span><span class="switch-label">Show my wishlist to visitors</span></label>
+          </div>
+        </section>
+
         <section class="form-section" id="readOnlyAdmin">
           <header class="fs-head"><span class="fs-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="9" rx="2"/><path d="M8 10.5V7a4 4 0 0 1 8 0"/></svg></span>
             <div><h3>Read-only mode</h3><p>Make this site a view-only mirror</p></div>
@@ -570,6 +602,24 @@
     </div>
   </div>
 
+  <!-- Insurance catalog (owner only): a preview of the page that gets printed -->
+  <div id="catalogModal" class="modal hidden">
+    <div class="modal-backdrop" data-close></div>
+    <div class="modal-card catalog-card" role="dialog" aria-modal="true" aria-labelledby="catalogTitle">
+      <div class="modal-head">
+        <h2 id="catalogTitle">Insurance catalog</h2>
+        <button type="button" id="catalogPrint" class="btn btn-primary">Print or save as PDF</button>
+        <button class="icon-btn" data-close aria-label="Close">✕</button>
+      </div>
+      <div class="catalog-options">
+        <input type="text" id="catalogOwner" aria-label="Owner's name on the catalog" placeholder="Owner's name (optional)" autocomplete="name" />
+        <label class="switch"><input type="checkbox" id="catalogPhotos" checked /><span class="track"></span><span class="switch-label">Photos</span></label>
+        <label class="switch"><input type="checkbox" id="catalogOnOrder" /><span class="track"></span><span class="switch-label">Include on order</span></label>
+      </div>
+      <div class="catalog-paper" id="catalogPaper"></div>
+    </div>
+  </div>
+
   <!-- Login modal -->
   <div id="loginModal" class="modal hidden">
     <div class="modal-backdrop" data-close></div>
@@ -605,6 +655,7 @@
   <!-- Toast notifications -->
   <div id="toastWrap" class="toast-wrap" aria-live="polite"></div>
 
+  <script src="/cases.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

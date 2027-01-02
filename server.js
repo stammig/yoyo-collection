@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { stringify } from 'csv-stringify/sync';
 import { parse } from 'csv-parse/sync';
 import { ZipArchive } from 'archiver';
+import { mountCases, readCases, replaceCases } from './cases.js';
 import { track as trackPackage, configuredCarriers } from './carriers.js';
 import { DAY_FIELDS, normalizeDay, localDayStamp } from './dates.js';
 import { canonicalCondition, canonicalComposition } from './vocab.js';
@@ -525,7 +526,19 @@ app.use('/uploads', (req, res, next) => {
   res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox");
   next();
 }, express.static(UPLOAD_DIR, { maxAge: '365d', immutable: true, dotfiles: 'ignore' }));
-app.use(express.static(path.join(__dirname, 'public')));
+
+// The page, read once: it only changes when the app is updated, which restarts
+// it. Its scripts and styles are linked with their content hash, because some
+// hosts (LiteSpeed on cPanel) serve public/ themselves with a long cache. An
+// old script running in the new page would break it until that cache expired.
+const PUBLIC_DIR = path.join(__dirname, 'public');
+const indexHtml = fs.readFileSync(path.join(PUBLIC_DIR, 'index.html'), 'utf8')
+  .replace(/((?:src|href)="(\/[^"?]+\.(?:js|css)))"/g, (_, attr, file) => {
+    const hash = crypto.createHash('sha256').update(fs.readFileSync(path.join(PUBLIC_DIR, file))).digest('hex');
+    return `${attr}?v=${hash.slice(0, 12)}"`;
+  });
+app.get(['/', '/index.html'], (_req, res) => res.set('Cache-Control', 'no-cache').type('html').send(indexHtml));
+app.use(express.static(PUBLIC_DIR));
 
 // ---- Shareable per-yoyo page (/y/:id) ----
 // Serves the SPA but with per-yoyo Open Graph / Twitter tags injected into the
@@ -544,15 +557,12 @@ function requestBaseUrl(req) {
   return `${proto === 'https' ? 'https' : 'http'}://${req.get('host')}`;
 }
 
-// Read once: it only changes when the app is updated, which restarts it.
-const indexHtml = fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8');
-
 app.get('/y/:id', (req, res) => {
-  res.type('html');
+  res.set('Cache-Control', 'no-cache').type('html');
   const row = db.prepare('SELECT * FROM yoyos WHERE id = ? AND deleted_at IS NULL').get(req.params.id);
-  // Unknown, deleted or Sold — just load the app. A link preview is fetched by
+  // Unknown, deleted, Sold or a private wishlist — just load the app. A link preview is fetched by
   // a chat app's bot, never the owner, so it only ever shows the public view.
-  if (!row || isSoldRow(row)) return res.send(indexHtml);
+  if (!row || !isPublicRow(row)) return res.send(indexHtml);
 
   const y = publicSafe(decorate(row), false);
   const base = requestBaseUrl(req);
@@ -560,6 +570,7 @@ app.get('/y/:id', (req, res) => {
 
   // Description: a few NON-sensitive specs (never paid/retail), plus sale info.
   const bits = [];
+  if (y.wishlist) bits.push('Looking for this one');
   if (y.weight_g) bits.push(`${y.weight_g} g`);
   if (y.diameter_mm) bits.push(`${y.diameter_mm} mm`);
   if (y.body_material) bits.push(y.body_material);
@@ -598,7 +609,7 @@ const TEXT_FIELDS = [
 const NUMBER_FIELDS = [
   'retail', 'paid', 'weight_g', 'diameter_mm', 'width_mm', 'gap_mm', 'sale_price', 'trade_value', 'market_value',
 ];
-const BOOL_FIELDS = ['in_hand', 'favorite', 'retired'];
+const BOOL_FIELDS = ['in_hand', 'favorite', 'retired', 'wishlist'];
 const WRITE_COLS = [...TEXT_FIELDS, ...NUMBER_FIELDS, ...BOOL_FIELDS];
 
 // Pull a number out of strings like "$85.00", "64.60 g", "56.55 mm".
@@ -634,8 +645,14 @@ function sanitizeYoyo(body) {
   if (out.sale_status.toLowerCase() === 'not listed') out.sale_status = '';
   for (const f of NUMBER_FIELDS) out[f] = toNumber(body[f]);
   for (const f of BOOL_FIELDS) out[f] = toBool(body[f]) ? 1 : 0;
+  if (isOwnedState(out)) out.wishlist = 0;
   return out;
 }
+
+// A wishlist yoyo is one you don't have, so having it in hand or giving it a
+// sale status takes it off the wishlist. That is also how the phone apps, which
+// don't know about the wishlist, move one off it.
+const isOwnedState = (y) => !!(y.in_hand || y.sale_status);
 
 // Statuses that count as "actively listed" — used to auto-stamp sale_listed_at
 // (see POST/PUT below) so the seller tools can sort/flag by days-listed
@@ -1012,11 +1029,15 @@ const PUBLIC_KEYS = [
 ];
 const LISTED_STATUSES = new Set(['For Sale', 'For Trade', 'For Sale or Trade']);
 const isSoldRow = (y) => String(y.sale_status || '').trim().toLowerCase() === 'sold';
+// Wishlist yoyos are private unless the owner shares them (Settings).
+const wishlistIsPublic = () => db.prepare("SELECT value FROM settings WHERE key = 'public_wishlist'").get()?.value === '1';
+const isPublicRow = (y, sharedWishlist = wishlistIsPublic()) => !isSoldRow(y) && (!y.wishlist || sharedWishlist);
 function publicSafe(y, editable) {
   if (editable) return y;
   const out = {};
   for (const k of PUBLIC_KEYS) if (k in y) out[k] = y[k];
   out.custom = {};
+  if (y.wishlist) out.wishlist = 1; // so the page can keep it apart from the collection
   // The asking price is public only while the yoyo is actually listed.
   if (LISTED_STATUSES.has(y.sale_status)) { out.sale_status = y.sale_status; out.sale_price = y.sale_price; }
   else out.sale_status = '';
@@ -1027,8 +1048,9 @@ function publicSafe(y, editable) {
 
 app.get('/api/yoyos', (req, res) => {
   const editable = isOwner(req);
+  const sharedWishlist = wishlistIsPublic();
   const rows = db.prepare('SELECT * FROM yoyos WHERE deleted_at IS NULL ORDER BY brand, model, color').all()
-    .filter((r) => editable || !isSoldRow(r));
+    .filter((r) => editable || isPublicRow(r, sharedWishlist));
   res.json(decorateAll(rows).map((y) => publicSafe(y, editable)));
 });
 
@@ -1075,6 +1097,7 @@ function purgeRows(rows) {
     purged.videos.push(...db.prepare('SELECT provider, embed_ref FROM videos WHERE yoyo_id = ?').all(y.id));
     db.prepare('DELETE FROM photos WHERE yoyo_id = ?').run(y.id);
     db.prepare('DELETE FROM videos WHERE yoyo_id = ?').run(y.id);
+    db.prepare('DELETE FROM case_items WHERE yoyo_uuid = ?').run(String(y.uuid).toLowerCase());
     db.prepare(`UPDATE yoyos SET ${BLANK_SQL}, updated_at = ?, rev = ? WHERE id = ?`).run(laterThan(y.updated_at), nextRev(), y.id);
   }
   return purged;
@@ -1110,7 +1133,7 @@ app.delete(['/api/yoyos/trash', '/api/yoyos/trash/:id'], (req, res) => {
 
 app.get('/api/yoyos/:id', (req, res) => {
   const row = db.prepare('SELECT * FROM yoyos WHERE id = ? AND deleted_at IS NULL').get(req.params.id);
-  if (!row || (!isOwner(req) && isSoldRow(row))) return res.status(404).json({ error: 'Not found' });
+  if (!row || (!isOwner(req) && !isPublicRow(row))) return res.status(404).json({ error: 'Not found' });
   res.json(publicSafe(decorate(row), isOwner(req)));
 });
 
@@ -1150,6 +1173,14 @@ app.put('/api/yoyos/:id', (req, res) => {
   const present = WRITE_COLS.filter((c) => Object.hasOwn(body, c));
   const params = { id: existing.id };
   for (const c of present) params[c] = y[c];
+
+  // Wishlist and owned exclude each other, and the newer of the two wins:
+  // putting a yoyo on the wishlist takes it out of hand and off sale, and
+  // getting (or listing) a wishlist yoyo takes it off the wishlist.
+  const set = (c, v) => { y[c] = params[c] = v; if (!present.includes(c)) present.push(c); };
+  const wantsWishlist = Object.hasOwn(body, 'wishlist') ? toBool(body.wishlist) : !!existing.wishlist;
+  if (wantsWishlist && !existing.wishlist) { set('wishlist', 1); set('in_hand', 0); set('sale_status', ''); }
+  else if (wantsWishlist) set('wishlist', isOwnedState({ ...existing, ...params }) ? 0 : 1);
 
   const assign = present.map((c) => `${c} = @${c}`);
   if (body.custom && typeof body.custom === 'object' && !Array.isArray(body.custom)) {
@@ -1533,6 +1564,8 @@ app.post('/api/sync/push', (req, res) => {
       y.custom = JSON.stringify(customObj);
 
       const existing = db.prepare('SELECT * FROM yoyos WHERE lower(uuid) = lower(?)').get(uuid);
+      // A client from before the wishlist doesn't send the flag: keep it.
+      if (existing?.wishlist && rec.wishlist === undefined && !isOwnedState(y)) y.wishlist = 1;
       if (existing) {
         // Last-writer-wins: strictly newer applies; ties go to the server (the
         // loser's device marks itself clean and re-pulls the winning copy).
@@ -1693,10 +1726,14 @@ app.get('/api/check-update', async (req, res) => {
   }
 });
 
+// ---- API: display cases (owner-only; see cases.js) ----
+mountCases(app, db, { isOwner });
+
 // ---- API: site settings (key/value; e.g. For Sale shipping notes) ----
 // Only these keys are readable/writable through the API.
 // public_insights: '1' shares the playful Insights sections with visitors.
-const PUBLIC_SETTINGS = ['sale_notes', 'read_only', 'public_insights'];
+// public_wishlist: '1' shows the wishlist on the public For Sale page.
+const PUBLIC_SETTINGS = ['sale_notes', 'read_only', 'public_insights', 'public_wishlist'];
 app.get('/api/settings', (_req, res) => {
   const out = {};
   for (const k of PUBLIC_SETTINGS) {
@@ -1805,6 +1842,7 @@ app.delete('/api/fields/:id', (req, res) => {
 });
 
 // ---- API: stats ----
+// Wishlist yoyos aren't owned, so no figure here counts them.
 
 app.get('/api/stats', (req, res) => {
   const totals = db
@@ -1815,14 +1853,14 @@ app.get('/api/stats', (req, res) => {
               COALESCE(SUM(paid), 0)               AS total_paid,
               COALESCE(SUM(retail), 0)             AS total_retail,
               COALESCE(SUM(CASE WHEN retail IS NOT NULL AND paid IS NOT NULL THEN retail - paid END), 0) AS total_saved
-       FROM yoyos WHERE deleted_at IS NULL`
+       FROM yoyos WHERE deleted_at IS NULL AND wishlist = 0`
     )
     .get();
   const byBrand = db
     .prepare(
       `SELECT CASE WHEN brand = '' THEN 'Unknown' ELSE brand END AS brand,
               COUNT(*) AS count
-       FROM yoyos WHERE deleted_at IS NULL GROUP BY brand ORDER BY count DESC, brand`
+       FROM yoyos WHERE deleted_at IS NULL AND wishlist = 0 GROUP BY brand ORDER BY count DESC, brand`
     )
     .all();
   // Public viewers get only a count by brand, and Sold yoyos aren't in it
@@ -1830,7 +1868,7 @@ app.get('/api/stats', (req, res) => {
   if (!isOwner(req)) {
     const visible = db.prepare(
       `SELECT CASE WHEN brand = '' THEN 'Unknown' ELSE brand END AS brand, COUNT(*) AS count
-       FROM yoyos WHERE deleted_at IS NULL AND lower(trim(sale_status)) != 'sold'
+       FROM yoyos WHERE deleted_at IS NULL AND wishlist = 0 AND lower(trim(sale_status)) != 'sold'
        GROUP BY brand ORDER BY count DESC, brand`
     ).all();
     return res.json({ count: visible.reduce((n, b) => n + b.count, 0), byBrand: visible });
@@ -1878,6 +1916,7 @@ const CSV_MAP = [
   ['Sold Date', 'sold_date'],
   ['Buyer', 'buyer'],
   ['Favorite', 'favorite'],
+  ['On Wishlist', 'wishlist'],
   ['Photos', null],
   ['id', 'id'],
 ];
@@ -1893,6 +1932,7 @@ function exportValue(header, y, base) {
   switch (header) {
     case 'In Hand': return y.in_hand ? 'x' : '';
     case 'Favorite': return y.favorite ? 'Yes' : '';
+    case 'On Wishlist': return y.wishlist ? 'Yes' : '';
     case 'Retail': return money(y.retail);
     case 'Paid': return money(y.paid);
     case 'Percent off': {
@@ -2031,6 +2071,9 @@ app.post('/api/import', uploadCsv.single('file'), (req, res) => {
     ? db.prepare(`UPDATE yoyos SET ${updateAssign.join(', ')}, updated_at = datetime('now'), rev = @rev WHERE id = @id`)
     : null;
 
+  // A sheet that marks a wishlist yoyo in hand takes it off the wishlist.
+  const settleWishlist = db.prepare("UPDATE yoyos SET wishlist = 0 WHERE id = ? AND wishlist = 1 AND (in_hand = 1 OR sale_status != '')");
+
   const truthy = (v) => /^(x|1|true|yes|y|★|favou?rite)$/i.test(String(v ?? '').trim());
 
   let created = 0, updated = 0, skipped = 0;
@@ -2063,6 +2106,7 @@ app.post('/api/import', uploadCsv.single('file'), (req, res) => {
       const y = sanitizeYoyo(mapped);
       y.in_hand = truthy(mapped.in_hand) ? 1 : 0;
       y.favorite = truthy(mapped.favorite) ? 1 : 0;
+      if (isOwnedState(y)) y.wishlist = 0;
       y.custom = JSON.stringify(sc);
 
       // Skip rows that aren't real yoyos (blank rows, and the spreadsheet's
@@ -2101,6 +2145,7 @@ app.post('/api/import', uploadCsv.single('file'), (req, res) => {
             params.custom = JSON.stringify(merged);
           }
           updateSql.run(params);
+          settleWishlist.run(id);
         }
         claimed.add(id);
         updated++;
@@ -2280,7 +2325,7 @@ app.delete('/api/restore/uploads/:id', (req, res) => {
 //     "<UUID>.jpg" photo names. The photo bytes follow one by one through
 //     /api/sync/photos, so restore must leave existing photo files alone and
 //     keep photo rows whose file hasn't arrived yet.
-// Tables a backup doesn't have (videos, field_defs, settings) are kept as they
+// Tables a backup doesn't have (videos, field_defs, settings, cases) are kept as they
 // are on the site rather than wiped.
 const RESTORE_MAX_ENTRIES = 200_000;
 const RESTORE_EXTRACT_MAX = Number(process.env.RESTORE_EXTRACT_MAX_MB || 16384) * 1024 * 1024;
@@ -2306,12 +2351,13 @@ async function restoreFromZip(zipPath, res) {
 
   // Open the backup DB from a temp file (read-only) and copy its rows in.
   const tmp = path.join(SCRATCH_DIR, `yoyo-restore-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.db`);
-  let yoyoRows, photoRows, videoRows = [], fieldRows = null, settingRows = null, backupHasVideos = false;
+  let yoyoRows, photoRows, videoRows = [], fieldRows = null, settingRows = null, backupHasVideos = false, backupHasWishlist = false, caseRows = null;
   try {
     await extractEntry(zipPath, dbEntry, tmp);
     const src = openDatabase(tmp, { readOnly: true });
     const tables = new Set(src.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((t) => t.name));
     yoyoRows = src.prepare('SELECT * FROM yoyos').all();
+    backupHasWishlist = src.prepare('PRAGMA table_info(yoyos)').all().some((c) => c.name === 'wishlist');
     photoRows = tables.has('photos') ? src.prepare('SELECT * FROM photos').all() : [];
     if (tables.has('videos')) videoRows = src.prepare('SELECT * FROM videos').all();
     if (tables.has('field_defs')) fieldRows = src.prepare('SELECT * FROM field_defs').all();
@@ -2319,6 +2365,7 @@ async function restoreFromZip(zipPath, res) {
       settingRows = src.prepare(`SELECT key, value FROM settings WHERE key IN (${RESTORABLE_SETTINGS.map(() => '?').join(',')})`).all(...RESTORABLE_SETTINGS);
     }
     backupHasVideos = tables.has('videos');
+    caseRows = readCases(src, tables);
     src.close();
   } catch (err) {
     return res.status(400).json({ error: `Could not read backup database: ${err.message}` });
@@ -2377,7 +2424,7 @@ async function restoreFromZip(zipPath, res) {
   const insertFrom = (table, cols, row) => {
     const keys = Object.keys(row).filter((k) => cols.has(k));
     const params = Object.fromEntries(keys.map((k) => [k, row[k]]));
-    db.prepare(`INSERT INTO ${table} (${keys.join(', ')}) VALUES (${keys.map((k) => `@${k}`).join(', ')})`)
+    return db.prepare(`INSERT INTO ${table} (${keys.join(', ')}) VALUES (${keys.map((k) => `@${k}`).join(', ')})`)
       .run(params);
   };
 
@@ -2405,12 +2452,31 @@ async function restoreFromZip(zipPath, res) {
   }));
   const keptTrashUuids = new Set(keptTrash.map(({ row }) => row.uuid));
 
+  // The wishlist exists only on the web, so a backup from before it (or an
+  // Apple app publish) says nothing about it. Yoyos in both keep their flag.
+  // Wishlist yoyos an Apple app publish doesn't mention stay, photos included:
+  // the app never knew them, so their absence isn't a deletion. A web backup
+  // (it has a settings table) still replaces everything.
+  const siteWishlist = backupHasWishlist ? []
+    : db.prepare('SELECT * FROM yoyos WHERE wishlist = 1 AND deleted_at IS NULL').all();
+  const keptWishlist = settingRows ? [] : siteWishlist
+    .filter((r) => !backupUuids.has(String(r.uuid).toLowerCase()))
+    .map((r) => ({ row: r, photos: db.prepare('SELECT * FROM photos WHERE yoyo_id = ?').all(r.id) }));
+  const keptUuids = new Set(keptWishlist.map((k) => k.row.uuid));
+
   try {
     db.transaction(() => {
       db.prepare('DELETE FROM yoyos').run(); // cascades to photos and videos
       for (const r of yoyoRows) insertFrom('yoyos', yoyoCols, r);
       for (const p of photoRows) insertFrom('photos', photoCols, p);
       for (const v of videoRows) insertFrom('videos', videoCols, v);
+      const flag = db.prepare(`UPDATE yoyos SET wishlist = 1
+        WHERE lower(uuid) = lower(?) AND in_hand = 0 AND trim(sale_status) = ''`);
+      for (const r of siteWishlist) flag.run(r.uuid);
+      for (const { row: { id, ...y }, photos } of keptWishlist) {
+        const yoyoId = insertFrom('yoyos', yoyoCols, y).lastInsertRowid; // its old id may be taken now
+        for (const { id: _id, ...p } of photos) insertFrom('photos', photoCols, { ...p, yoyo_id: yoyoId });
+      }
       const idByUuid = db.prepare('SELECT id FROM yoyos WHERE lower(uuid) = lower(?) AND deleted_at IS NULL');
       for (const { yoyo_uuid, id, ...v } of keptVideos) {
         const target = yoyo_uuid && idByUuid.get(yoyo_uuid);
@@ -2420,7 +2486,7 @@ async function restoreFromZip(zipPath, res) {
       }
       const now = nowSql();
       const tomb = db.prepare('INSERT INTO yoyos (uuid, deleted_at, updated_at) VALUES (?, ?, ?)');
-      for (const r of vanished) if (!keptTrashUuids.has(r.uuid)) tomb.run(r.uuid, r.deleted_at || now, now);
+      for (const r of vanished) if (!keptTrashUuids.has(r.uuid) && !keptUuids.has(r.uuid)) tomb.run(r.uuid, r.deleted_at || now, now);
       const rowByUuid = db.prepare('SELECT id FROM yoyos WHERE uuid = ?');
       const taken = (table, uuid) => !!db.prepare(`SELECT 1 FROM ${table} WHERE lower(uuid) = lower(?)`).get(uuid);
       for (const { row: { id, ...row }, photos, videos } of keptTrash) {
@@ -2437,6 +2503,8 @@ async function restoreFromZip(zipPath, res) {
         const put = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
         for (const r of settingRows) put.run(r.key, String(r.value ?? ''));
       }
+      // No cases in the backup (an app publish, or an older backup): the site's stay.
+      if (caseRows) replaceCases(db, caseRows);
       // Every row gets a fresh change-feed position above anything a device has
       // already seen, so sync clients re-pull the whole (replaced) collection.
       for (const row of db.prepare('SELECT id FROM yoyos ORDER BY updated_at, id').all()) {
@@ -2463,7 +2531,7 @@ async function restoreFromZip(zipPath, res) {
   backfillPhotoUuids(db);
 
   res.json({
-    yoyos: yoyoRows.length, photos: photoRows.length, videos: videoRows.length + videosKept, videosKept, photoFiles,
+    yoyos: yoyoRows.length, photos: photoRows.length, videos: videoRows.length + videosKept, videosKept, wishlistKept: keptWishlist.length, photoFiles,
     skipped: { photoRows: photoRowsIn - photoRows.length, videoRows: videoRowsIn - videoRows.length, files: filesSkipped },
   });
 }

@@ -25,8 +25,10 @@ Errors are always JSON `{"error": "…"}`; the app shows that text.
 Built by `BackupExporter.swift` (`APPLE_SCHEMA` in `test/fixtures.js` copies it):
 
 - Two tables only: `yoyos` and `photos`. There's no `rev`, `sale_listed_at`,
-  `videos`, `field_defs` or `settings`. Restore keeps the site's own videos,
-  custom field definitions and sale notes when a backup has none.
+  `videos`, `field_defs`, `settings`, `cases` or `case_items`. Restore keeps the
+  site's own videos, custom field definitions, sale notes and display cases when
+  a backup has none. Case slots are keyed by yoyo uuid, so they survive the new
+  ids each publish brings.
 - uuids are **UPPERCASE** (Swift's `UUID().uuidString`). The server compares
   uuids without regard to case, and never rewrites the case of a stored uuid or
   filename.
@@ -50,6 +52,20 @@ working:
   uuid case. It still stores the file under the name in the URL.
 - `PUT /api/yoyos/:id` now changes only the fields it is sent. The apps don't
   use it today; if a future version does, it can send just what changed.
+
+## Wishlist
+
+The website has a `wishlist` flag (1 = wanted, not owned) that the apps don't
+know about yet, so the server protects it:
+
+- `/api/restore` with a database that has no `wishlist` column and no `settings`
+  table (an app publish) keeps the site's wishlist yoyos and their photos. A
+  yoyo that is in both keeps its flag. One the app sends as deleted is deleted.
+- `/api/sync/push` without `wishlist` in a record keeps the flag.
+- In either case, a yoyo sent with `in_hand` or a `sale_status` is owned, so it
+  comes off the wishlist.
+
+Until Android reads the flag, it shows synced wishlist yoyos as on order.
 
 ## CSV
 

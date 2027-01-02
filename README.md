@@ -40,9 +40,16 @@ anything.
   trading, with prices, status badges, and your own shipping/sale notes.
 - **Sharing** — share any single yoyo as its own link (it shows the photo and key
   specs when pasted into a chat app), or download a clean card image to send.
+- **BST posts** — one button turns your listings into a post for Reddit (a table)
+  or Discord and forums, with a link to each yoyo.
+- **Wishlist** — yoyos you're after, kept out of your totals. Private unless you
+  share it on the For Sale page.
 - **Arrivals** — a calendar of on-order yoyos by ETA, with inline tracking/ETA
   editing and an optional carrier "Query ETA" button.
 - **Insights** — collection totals, portfolio value, a weight and size map, standouts, charts, milestones, and a random throw picker. The playful parts are private unless you share them in Settings.
+- **Insurance catalog** — a printable record of what you own, with photos, serial numbers, purchase details and values. Only you can open it.
+- **Installable** — add the site to a phone's home screen and it opens full screen, like an app. See [On your phone](#on-your-phone).
+- **Display cases** — a 12- or 24-slot grid for each real case or shelf; drag yoyos into the slots they sit in. Only you can see them.
 - **CSV import / export** and **full backup / restore** (database + photos as one zip).
 - **Custom fields** — add your own beyond the built-ins.
 - **Public showcase mode** — set a password so visitors see a read-only
@@ -217,6 +224,16 @@ and your choices are remembered in the browser.
 - **Fields ▾** — choose which fields show (Brand and Model are always shown).
 - **Per page** — 12 / 24 / 48 / 96 / All.
 
+### On your phone
+Open your site's address in the phone's browser, then:
+
+- **iPhone or iPad (Safari):** Share → **Add to Home Screen**.
+- **Android (Chrome):** ⋮ → **Add to Home screen** or **Install app**.
+
+It needs an `https://` address on Android. The home-screen app may ask you to log
+in once more. It needs a connection: nothing is stored for offline use, so an
+update to your site shows up the next time you open it.
+
 ## Linked videos (YouTube / Instagram)
 Links to **other people's videos** about a throw — a review, a trick video, an
 unboxing. Paste one into the **Videos** section of the add/edit form, with an
@@ -249,6 +266,13 @@ Instagram embeds only work for **public** posts and reels. Private or age-gated
 ones will show an empty frame, so every card also carries an "Open on Instagram"
 link as a fallback.
 
+## Insurance catalog
+Open **••• → Insurance catalog** in the toolbar, or the button under
+**Insights → Portfolio & net spend**. Choose whether to include photos and yoyos
+still on order, then **Print or save as PDF**. Sold yoyos are left out. Each value
+says what it is based on: your estimate, the retail price, or the price you paid.
+It is your own record, not an appraisal.
+
 ## CSV import / export
 Use **⤓ Export CSV** / **⤴ Import CSV** in the toolbar. Columns:
 ```
@@ -274,6 +298,9 @@ Handy if you want to script against it (subject to the access mode above):
 - `POST /api/yoyos/:id/photos`, `DELETE /api/photos/:photoId`
 - `POST /api/yoyos/:id/videos` — JSON `{ url, title? }`, attach a YouTube /
   Instagram link; `DELETE /api/videos/:videoId`
+- `GET/POST /api/cases`, `PUT/DELETE /api/cases/:id` — display cases, JSON
+  `{ name, slots }` with 12 or 24 slots; `PUT /api/cases/:id/slots/:slot` — JSON
+  `{ yoyo_id }`, and `DELETE` to empty it. Slots count from 0. Owner only
 - `POST /api/track` — carrier ETA look-up (needs carrier creds)
 - `GET /api/stats`, `GET /api/config`
 - `GET /api/backup.zip`, `POST /api/restore`
