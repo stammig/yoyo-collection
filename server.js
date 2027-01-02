@@ -1554,7 +1554,8 @@ app.get('/api/check-update', async (req, res) => {
 
 // ---- API: site settings (key/value; e.g. For Sale shipping notes) ----
 // Only these keys are readable/writable through the API.
-const PUBLIC_SETTINGS = ['sale_notes', 'read_only'];
+// public_insights: '1' shares the playful Insights sections with visitors.
+const PUBLIC_SETTINGS = ['sale_notes', 'read_only', 'public_insights'];
 app.get('/api/settings', (_req, res) => {
   const out = {};
   for (const k of PUBLIC_SETTINGS) {

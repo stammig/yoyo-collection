@@ -42,7 +42,7 @@ anything.
   specs when pasted into a chat app), or download a clean card image to send.
 - **Arrivals** — a calendar of on-order yoyos by ETA, with inline tracking/ETA
   editing and an optional carrier "Query ETA" button.
-- **Insights** — collection totals, spend, standouts, and charts.
+- **Insights** — collection totals, portfolio value, a weight and size map, standouts, charts, milestones, and a random throw picker. The playful parts are private unless you share them in Settings.
 - **CSV import / export** and **full backup / restore** (database + photos as one zip).
 - **Custom fields** — add your own beyond the built-ins.
 - **Public showcase mode** — set a password so visitors see a read-only
