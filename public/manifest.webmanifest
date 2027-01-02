@@ -1,0 +1,16 @@
+{
+  "name": "Yoyo Collection",
+  "short_name": "Yoyos",
+  "description": "A yoyo collection: catalog, photos, arrivals and insights.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f1ebdf",
+  "theme_color": "#f1ebdf",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
