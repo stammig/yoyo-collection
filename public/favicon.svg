@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- The brand mark from the header: an accent disc with a small hole, like a yoyo seen face-on. -->
+  <circle cx="32" cy="32" r="32" fill="#2e6f6b"/>
+  <circle cx="32" cy="32" r="11" fill="#f1ebdf"/>
+</svg>
