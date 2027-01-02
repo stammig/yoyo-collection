@@ -16,7 +16,8 @@ CREATE TABLE IF NOT EXISTS yoyos (
   composition     TEXT NOT NULL DEFAULT '',   -- BI / MN / TRI
 
   -- Status
-  in_hand         INTEGER NOT NULL DEFAULT 0, -- 1 = in hand, 0 = on order / wishlist
+  in_hand         INTEGER NOT NULL DEFAULT 0, -- 1 = in hand, 0 = on order (or not owned, see wishlist)
+  wishlist        INTEGER NOT NULL DEFAULT 0, -- 1 = wanted, not owned: never in Arrivals, owned counts or spending
   condition       TEXT NOT NULL DEFAULT '',   -- MiB / NMTBS / Used / Beat
 
   -- Pricing  (percent_off is computed from these, not stored)

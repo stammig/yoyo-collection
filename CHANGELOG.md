@@ -4,6 +4,18 @@ All notable changes to this project are documented here. Every commit that
 changes app behavior gets an entry — newest first.
 
 ## 2027-01-02
+- **Wishlist.** Yoyos you want but don't own have their own page, apart from
+  Arrivals.
+  - They don't count toward your collection, Insights or spending.
+  - **Got it** moves one into the collection, **Ordered it** into Arrivals. A
+    yoyo that's on order has **Move to wishlist**; Bulk edit does several.
+  - Private unless you turn on **Settings → Public wishlist**, which adds a
+    "Looking for" list to the public For Sale page, without prices.
+  - The CSV has an "On Wishlist" column. Publishing from the Apple apps and
+    syncing from Android leave the wishlist in place.
+- **BST posts.** **Copy BST post** on For Sale writes one post with every yoyo
+  shown (or selected): a table for Reddit, or text for Discord and forums, with
+  a link to each yoyo's page. Sale notes and your wishlist can be included.
 - **Fixes.**
   - Uploading photos to a yoyo that no longer exists doesn't leave the files
     behind on disk.

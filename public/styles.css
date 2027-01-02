@@ -1220,6 +1220,16 @@ body.read-only .card-actions { display: none; }
 .sale-badge.sale { background: var(--green); }
 .sale-badge.trade { background: var(--accent); }
 .sale-badge.both { background: var(--gold); }
+.sale-bst { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 16px; }
+.sale-bst .hint { margin: 0; }
+.bst-card { max-width: 680px; }
+.bst-card textarea { width: 100%; resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.8rem; line-height: 1.5; }
+.bst-checks { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 12px 0; }
+.bst-check { display: inline-flex; align-items: center; gap: 7px; font-size: 0.86rem; }
+.bst-check input { width: auto; }
+.wish-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin: 0 0 16px; }
+.wish-bar .sale-intro { margin: 0; }
+.wish-heading { margin: 32px 0 6px; font-size: 1.2rem; }
 .sale-body { padding: 10px 12px 12px; }
 .sale-brand { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 600; }
 .sale-model { font-weight: 600; font-size: 0.95rem; line-height: 1.2; margin-top: 1px; }

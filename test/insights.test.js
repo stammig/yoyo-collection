@@ -2,24 +2,13 @@
 // the functions under test are lifted out of it by name and run on their own.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import vm from 'node:vm';
-import { startServer, json } from './helpers.js';
+import { startServer, json, liftFromApp } from './helpers.js';
 
-const src = fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
-// A top-level declaration: one line, or everything up to its closing line.
-function lift(name) {
-  const at = src.search(new RegExp(`^(function|const|let) ${name}\\b`, 'm'));
-  assert.ok(at >= 0, `${name} is in app.js`);
-  const first = src.slice(at, src.indexOf('\n', at));
-  if (/[;}]\s*(\/\/.*)?$/.test(first)) return first;
-  return src.slice(at, at + src.slice(at).search(/^[}\]]\)?;?$/m)) + src.slice(at).match(/^[}\]]\)?;?$/m)[0];
-}
 const names = ['esc', 'SVG', 'money0', 'trimNum', 'savingsOf', 'tallyTop', 'barChart', 'histogramSVG', 'metricCard', 'insightCard',
   'pctOf', 'specValues', 'meanOf', 'collectorArchetype', 'archetypeHTML', 'roulettePool', 'pickRouletteYoyo', 'QUARTER_G', 'BOWLING_BALL_G',
   'LANDMARKS', 'plural', 'collectionTriviaHTML', 'collectorMilestones', 'milestonesHTML', 'COMP_STYLE', 'compKey', 'GEO_AXES', 'geoAxis',
   'niceTicks', 'geometryMapHTML', 'estValueOf', 'portfolioTotals', 'portfolioHTML', 'acquisitionYears', 'acquisitionHTML'];
-const app = vm.runInNewContext(`${names.map(lift).join('\n')}\n({ ${names.join(', ')} })`);
+const app = liftFromApp(names);
 const plain = (v) => JSON.parse(JSON.stringify(v)); // objects from the vm have foreign prototypes
 const many = (n, y) => Array.from({ length: n }, (_, i) => ({ id: i + 1, brand: `B${i}`, model: 'M', photos: [], ...y }));
 

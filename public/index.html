@@ -27,6 +27,7 @@
         <button class="nav-item active" data-view="collection"><span>Collection</span></button>
         <button class="nav-item" data-view="gallery" id="navGallery"><span>Gallery</span></button>
         <button class="nav-item hidden" data-view="arrivals" id="navArrivals"><span>Arrivals</span></button>
+        <button class="nav-item hidden" data-view="wishlist" id="navWishlist"><span>Wishlist</span></button>
         <button class="nav-item" data-view="sale" id="navSale"><span>For sale</span></button>
         <button class="nav-item hidden" data-view="sold" id="navSold"><span>Sold</span></button>
         <button class="nav-item" data-view="insights"><span>Insights</span></button>
@@ -171,10 +172,17 @@
         <!-- ============ Arrivals ============ -->
         <section id="viewArrivals" class="view hidden"></section>
 
+        <!-- ============ Wishlist ============ -->
+        <section id="viewWishlist" class="view hidden"></section>
+
         <!-- ============ For Sale ============ -->
         <section id="viewSale" class="view hidden">
           <div id="saleNotesWrap"></div>
           <section class="stats hidden" id="saleStats"></section>
+          <div class="sale-bst hidden" id="saleBst">
+            <button type="button" id="saleBstBtn" class="btn btn-primary btn-sm">Copy BST post…</button>
+            <span class="hint">One post with every yoyo shown below, for Reddit, Discord or a forum.</span>
+          </div>
           <div class="controls sale-controls hidden" id="saleControls">
             <input type="search" id="saleSearch" class="search" aria-label="Search for-sale items" placeholder="Search brand, model, color…" />
             <select id="saleStatusFilter" class="select select-sm" aria-label="Filter by status">
@@ -275,6 +283,7 @@
             </div>
             <div class="field span2 toggles">
               <label class="switch"><input type="checkbox" name="in_hand" /><span class="track"></span><span class="switch-label">In hand</span></label>
+              <label class="switch"><input type="checkbox" name="wishlist" /><span class="track"></span><span class="switch-label">Wishlist</span></label>
               <label class="switch fav"><input type="checkbox" name="favorite" /><span class="track"></span><span class="switch-label">★ Favorite</span></label>
               <label class="switch"><input type="checkbox" name="retired" /><span class="track"></span><span class="switch-label">Retired</span></label>
             </div>
@@ -486,6 +495,16 @@
           <p class="hint">Shows visitors your throw archetype, Throw Roulette, real-life comparisons and milestones. Prices, spending and purchase dates always stay private.</p>
           <div class="settings-toolbar">
             <label class="switch"><input type="checkbox" id="publicInsightsToggle" /><span class="track"></span><span class="switch-label">Share the fun Insights sections</span></label>
+          </div>
+        </section>
+
+        <section class="form-section" id="publicWishlistAdmin">
+          <header class="fs-head"><span class="fs-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></span>
+            <div><h3>Public wishlist</h3><p>Let people know what you’re after</p></div>
+          </header>
+          <p class="hint">Shows your wishlist as “Looking for” on the public For Sale page. Prices and who you’d buy from stay private.</p>
+          <div class="settings-toolbar">
+            <label class="switch"><input type="checkbox" id="publicWishlistToggle" /><span class="track"></span><span class="switch-label">Show my wishlist to visitors</span></label>
           </div>
         </section>
 
