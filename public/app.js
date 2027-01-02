@@ -340,7 +340,7 @@ let loadGen = 0; // guards against out-of-order responses: only the latest in-fl
 // Fetches the full collection and re-renders whichever view is current.
 async function loadAll() {
   const gen = ++loadGen;
-  const data = await api('/api/yoyos');
+  const [data] = await Promise.all([api('/api/yoyos'), loadCases()]);
   if (gen !== loadGen) return; // a newer loadAll() has since started — this one is stale, drop it
   yoyos = data;
   refreshDatalists();
@@ -1294,10 +1294,11 @@ function wireLedgerViewsControl(page) {
 // ============================================================
 //  View router (Collection / Arrivals / Insights)
 // ============================================================
+const OWNER_VIEWS = ['arrivals', 'sold', 'cases'];
 // Switches between the Collection / Arrivals / For Sale / Sold / Insights
 // views, remembering the choice and rendering the newly-active one.
 function setView(v) {
-  if ((v === 'arrivals' || v === 'sold') && !isOwnerState) v = 'collection';
+  if (OWNER_VIEWS.includes(v) && !isOwnerState) v = 'collection';
   currentView = v;
   try { localStorage.setItem('yoyoTab', v); } catch { /* ignore */ }
   document.querySelectorAll('#sidebarNav .nav-item').forEach((b) =>
@@ -1308,13 +1309,15 @@ function setView(v) {
   $('#viewSale').classList.toggle('hidden', v !== 'sale');
   $('#viewSold').classList.toggle('hidden', v !== 'sold');
   $('#viewInsights').classList.toggle('hidden', v !== 'insights');
-  $('#viewTitle').textContent = v === 'gallery' ? 'Gallery' : v === 'arrivals' ? 'Arrivals' : v === 'sale' ? 'For Sale' : v === 'sold' ? 'Sold' : v === 'insights' ? 'Insights' : 'Collection';
+  $('#viewCases').classList.toggle('hidden', v !== 'cases');
+  $('#viewTitle').textContent = v === 'gallery' ? 'Gallery' : v === 'arrivals' ? 'Arrivals' : v === 'sale' ? 'For Sale' : v === 'sold' ? 'Sold' : v === 'insights' ? 'Insights' : v === 'cases' ? 'Display cases' : 'Collection';
   updateToolbar();
   if (v === 'gallery') renderGallery();
   else if (v === 'arrivals') renderArrivals();
   else if (v === 'sale') renderSale();
   else if (v === 'sold') renderSold();
   else if (v === 'insights') renderInsights();
+  else if (v === 'cases') renderCases();
   else render();
   playViewIntro(v); // count-up / grow-in on each tab entry (no-op if data not loaded yet)
 }
@@ -1327,6 +1330,7 @@ function refreshCurrentView() {
   else if (currentView === 'sale') renderSale();
   else if (currentView === 'sold') renderSold();
   else if (currentView === 'insights') renderInsights();
+  else if (currentView === 'cases') renderCases();
   else render();
   // Play the entrance animation once — after the first load populates the
   // view (setView on boot ran before data arrived, so its intro was a no-op).
@@ -3898,7 +3902,7 @@ function detailHTML(y) {
     ? `<section class="detail-group full"><h3>Description</h3><p class="detail-desc">${esc(y.description)}</p></section>`
     : '';
 
-  return hero + gallery + `<div class="detail-grid">${groups}${customGroup}</div>` + desc
+  return hero + gallery + `<div class="detail-grid">${groups}${customGroup}${caseDetailHTML(y)}</div>` + desc
     + videosSectionHTML(y.videos);
 }
 
@@ -5491,7 +5495,8 @@ async function loadConfig() {
   $('#logoutBtn').classList.toggle('hidden', !c.loggedIn);
   $('#navArrivals').classList.toggle('hidden', !isOwnerState); // Arrivals is owner-only
   $('#navSold').classList.toggle('hidden', !isOwnerState); // Sold history is owner-only
-  if (!isOwnerState && (currentView === 'arrivals' || currentView === 'sold')) setView('collection');
+  $('#navCases').classList.toggle('hidden', !isOwnerState); // so are display cases
+  if (!isOwnerState && OWNER_VIEWS.includes(currentView)) setView('collection');
   // The switch is owner-only, and must stay reachable WHILE read-only is on or
   // there would be no way back.
   const ro = $('#readOnlyAdmin');

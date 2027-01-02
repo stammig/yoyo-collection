@@ -4,6 +4,7 @@
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -252,6 +253,33 @@ describe('database and shutdown', () => {
       const db = new DatabaseSync(path.join(dir, 'yoyos.db'));
       assert.equal(db.prepare("SELECT COUNT(*) AS n FROM yoyos WHERE brand = 'Last'").get().n, 1);
       db.close();
+    });
+  }
+});
+
+describe('page assets', () => {
+  let s;
+  before(async () => { s = await startServer(); });
+  after(() => s.stop());
+
+  // Some hosts serve public/ themselves with a week-long cache. A browser that
+  // mixes an old script with the new page breaks it, so an updated file needs
+  // a new address.
+  for (const page of ['/', '/index.html', '/y/99999']) {
+    test(`${page} loads scripts and styles by an address that follows their content`, async () => {
+      const r = await s.api(page);
+      assert.equal(r.status, 200);
+      assert.match(r.headers.get('content-type'), /text\/html/);
+      assert.equal(r.headers.get('cache-control'), 'no-cache');
+      const html = await r.text();
+      const assets = [...html.matchAll(/(?:src|href)="(\/[^"]+\.(?:js|css)[^"]*)"/g)].map((m) => m[1]);
+      assert.ok(assets.length >= 5, `found ${assets}`);
+      for (const url of assets) {
+        const [file, v] = url.split('?v=');
+        const bytes = fs.readFileSync(path.join(root, 'public', file));
+        assert.equal(v, createHash('sha256').update(bytes).digest('hex').slice(0, 12), url);
+        assert.equal((await s.api(url)).status, 200);
+      }
     });
   }
 });
