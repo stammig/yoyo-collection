@@ -268,6 +268,9 @@ isn't a recognizable date, like `Spring 2024`, is kept exactly as typed.
 ## REST API
 Handy if you want to script against it (subject to the access mode above):
 - `GET/POST /api/yoyos`, `GET/PUT/DELETE /api/yoyos/:id`
+- `GET /api/yoyos/trash`, `POST /api/yoyos/:id/restore` — deleted yoyos, and
+  bringing one back; `DELETE /api/yoyos/trash/:id` (or `/trash` for all)
+  deletes for good
 - `POST /api/yoyos/:id/photos`, `DELETE /api/photos/:photoId`
 - `POST /api/yoyos/:id/videos` — JSON `{ url, title? }`, attach a YouTube /
   Instagram link; `DELETE /api/videos/:videoId`

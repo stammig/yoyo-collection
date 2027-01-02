@@ -4,6 +4,20 @@ All notable changes to this project are documented here. Every commit that
 changes app behavior gets an entry — newest first.
 
 ## 2027-01-02
+- **Undo a delete, compare, and paste photos.**
+  - Deleting a yoyo offers **Undo**, and **Recently deleted** in the ••• menu
+    restores it later with its details, photos and videos, or deletes it
+    forever. Nothing leaves it by itself, so photo files take up disk space
+    until you do. Visitors can't see a deleted yoyo's photos.
+  - Yoyos deleted before this version are listed too, if their details are
+    still there; their photos were already removed.
+  - Deletes synced from the Android app land there as well, and a restore syncs
+    back. An Apple app publish leaves it alone.
+  - **Compare** in the Ledger's bulk edit bar puts 2 to 4 yoyos side by side
+    and marks what differs.
+  - ⌘V / Ctrl+V in the add/edit form adds a copied picture. Photos can be
+    added to a new yoyo before its first save.
+  - The form mentions when a brand and model are already in your collection.
 - **Fixes.**
   - Uploading photos to a yoyo that no longer exists doesn't leave the files
     behind on disk.

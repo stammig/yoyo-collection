@@ -516,6 +516,12 @@ const uploadZip = multer({
 const SERVABLE_UPLOAD = new RegExp(`\\.(?:${IMAGE_EXTS})$`, 'i');
 app.use('/uploads', (req, res, next) => {
   if (!SERVABLE_UPLOAD.test(req.path)) return res.status(404).end();
+  // A deleted yoyo keeps its photos until the trash is emptied, but only the
+  // owner can still see them, and nothing in between may cache them.
+  if (isTrashedPhoto(path.basename(req.path))) {
+    if (!isOwner(req)) return res.status(404).end();
+    res.setHeader('Cache-Control', 'private, no-store');
+  }
   res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox");
   next();
 }, express.static(UPLOAD_DIR, { maxAge: '365d', immutable: true, dotfiles: 'ignore' }));
@@ -1026,6 +1032,82 @@ app.get('/api/yoyos', (req, res) => {
   res.json(decorateAll(rows).map((y) => publicSafe(y, editable)));
 });
 
+// ---- API: recently deleted ----
+// Deleting a yoyo only sets deleted_at: its fields, photos, videos and files
+// stay until it is restored or deleted forever. Deleting forever blanks the row
+// but keeps it (uuid, deleted_at), so devices that sync still learn it is gone.
+// A blanked row, or one that only ever recorded a deletion, isn't in the trash.
+const isBlankRecord = (y) => TEXT_FIELDS.every((f) => !y[f]) && NUMBER_FIELDS.every((f) => y[f] == null)
+  && (y.custom || '{}') === '{}';
+const hasPhotoRows = (id) => !!db.prepare('SELECT 1 FROM photos WHERE yoyo_id = ?').get(id);
+function trashedRows() {
+  return db.prepare('SELECT * FROM yoyos WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC, id DESC').all()
+    .filter((y) => !isBlankRecord(y) || hasPhotoRows(y.id));
+}
+const trashedRow = (id) => trashedRows().find((y) => String(y.id) === String(id));
+
+// True for a photo or thumbnail that only a deleted yoyo still uses.
+function isTrashedPhoto(name) {
+  const rows = db.prepare(`SELECT p.filename FROM yoyos y JOIN photos p ON p.yoyo_id = y.id WHERE y.deleted_at IS NOT NULL`).all();
+  const hit = rows.find((p) => p.filename === name || thumbName(p.filename) === name);
+  return !!hit && !photoInUse(hit.filename);
+}
+const photoInUse = (filename) => !!db.prepare(
+  'SELECT 1 FROM photos p JOIN yoyos y ON y.id = p.yoyo_id WHERE p.filename = ? AND y.deleted_at IS NULL').get(filename);
+
+// A timestamp that beats the row's current one. Sync keeps the strictly newer
+// copy, so a change made within the same second as the last must still be later.
+function laterThan(previous) {
+  const next = new Date(Date.parse(`${String(previous).replace(' ', 'T')}Z`) + 1000);
+  const now = nowSql();
+  const bumped = Number.isNaN(next.getTime()) ? now : next.toISOString().slice(0, 19).replace('T', ' ');
+  return bumped > now ? bumped : now;
+}
+
+const BLANK_SQL = [...TEXT_FIELDS.map((f) => `${f} = ''`), ...NUMBER_FIELDS.map((f) => `${f} = NULL`),
+  ...BOOL_FIELDS.map((f) => `${f} = 0`), "custom = '{}'", 'sale_listed_at = NULL'].join(', ');
+// Deletes trashed yoyos forever. Call inside a transaction; once it commits,
+// pass the result to removePurgedFiles().
+function purgeRows(rows) {
+  const purged = { photos: [], videos: [] };
+  for (const y of rows) {
+    purged.photos.push(...db.prepare('SELECT filename FROM photos WHERE yoyo_id = ?').all(y.id));
+    purged.videos.push(...db.prepare('SELECT provider, embed_ref FROM videos WHERE yoyo_id = ?').all(y.id));
+    db.prepare('DELETE FROM photos WHERE yoyo_id = ?').run(y.id);
+    db.prepare('DELETE FROM videos WHERE yoyo_id = ?').run(y.id);
+    db.prepare(`UPDATE yoyos SET ${BLANK_SQL}, updated_at = ?, rev = ? WHERE id = ?`).run(laterThan(y.updated_at), nextRev(), y.id);
+  }
+  return purged;
+}
+function removePurgedFiles({ photos, videos }) {
+  removePhotoFiles(photos.filter((p) => !photoInUse(p.filename)));
+  cleanupVidThumbs(videos);
+}
+
+app.get('/api/yoyos/trash', (req, res) => {
+  if (!isOwner(req)) return res.status(LOGIN_ENABLED ? 401 : 403).json({ error: 'Log in to see deleted yoyos.' });
+  res.json(decorateAll(trashedRows()));
+});
+
+app.post('/api/yoyos/:id/restore', (req, res) => {
+  const row = trashedRow(req.params.id);
+  if (!row) return res.status(404).json({ error: 'That yoyo is no longer in Recently deleted.' });
+  db.transaction(() => {
+    db.prepare('UPDATE yoyos SET deleted_at = NULL, updated_at = ?, rev = ? WHERE id = ?').run(laterThan(row.updated_at), nextRev(), row.id);
+  })();
+  res.json(decorate(db.prepare('SELECT * FROM yoyos WHERE id = ?').get(row.id)));
+});
+
+// Delete forever: everything in the trash, or one yoyo from it.
+app.delete(['/api/yoyos/trash', '/api/yoyos/trash/:id'], (req, res) => {
+  const rows = req.params.id === undefined ? trashedRows() : [trashedRow(req.params.id)].filter(Boolean);
+  if (req.params.id !== undefined && !rows.length) return res.status(404).json({ error: 'That yoyo is no longer in Recently deleted.' });
+  let purged;
+  db.transaction(() => { purged = purgeRows(rows); })();
+  removePurgedFiles(purged);
+  res.json({ ok: true, deleted: rows.length });
+});
+
 app.get('/api/yoyos/:id', (req, res) => {
   const row = db.prepare('SELECT * FROM yoyos WHERE id = ? AND deleted_at IS NULL').get(req.params.id);
   if (!row || (!isOwner(req) && isSoldRow(row))) return res.status(404).json({ error: 'Not found' });
@@ -1118,19 +1200,12 @@ app.delete('/api/yoyos/:id', (req, res) => {
   if (!existing) return res.status(404).json({ error: 'Not found' });
 
   // Keep the yoyo row as a tombstone (deleted_at set) so the deletion propagates
-  // to other devices on sync, rather than re-appearing from a device that still has it.
-  const photos = db.prepare('SELECT filename FROM photos WHERE yoyo_id = ?').all(existing.id);
-  const videos = db.prepare('SELECT provider, embed_ref FROM videos WHERE yoyo_id = ?').all(existing.id);
+  // to other devices on sync, rather than re-appearing from a device that still
+  // has it. Its photos and videos stay too, so it can be restored from the trash.
   db.transaction(() => {
-    db.prepare('DELETE FROM photos WHERE yoyo_id = ?').run(existing.id);
-    db.prepare('DELETE FROM videos WHERE yoyo_id = ?').run(existing.id);
     db.prepare("UPDATE yoyos SET deleted_at = datetime('now'), updated_at = datetime('now'), rev = ? WHERE id = ?")
       .run(nextRev(), existing.id);
   })();
-  // Files go only once the database change has committed (a tombstone doesn't
-  // need its photos, thumbnails or video posters).
-  removePhotoFiles(photos);
-  cleanupVidThumbs(videos);
   res.json({ ok: true });
 });
 
@@ -1436,6 +1511,7 @@ app.post('/api/sync/push', (req, res) => {
   const now = nowSql();
   const results = [];
   const removedPhotos = []; // files to delete once the transaction commits
+  const purged = []; // what was deleted forever, its files likewise
   const defs = loadFieldDefs();
 
   db.transaction(() => {
@@ -1464,11 +1540,16 @@ app.post('/api/sync/push', (req, res) => {
           results.push({ uuid, applied: false, reason: 'server-newer' });
           continue;
         }
-        // A pushed delete mirrors DELETE /api/yoyos/:id — photo files go now.
-        if (deletedAt && !existing.deleted_at) {
-          removedPhotos.push(...db.prepare('SELECT filename FROM photos WHERE yoyo_id = ?').all(existing.id));
-          db.prepare('DELETE FROM photos WHERE yoyo_id = ?').run(existing.id);
-          db.prepare('DELETE FROM videos WHERE yoyo_id = ?').run(existing.id);
+        // A pushed delete mirrors DELETE /api/yoyos/:id: the yoyo moves to the
+        // trash with its photos and videos. A device may send a delete with no
+        // details, which must not blank the ones kept here. Sent again for a
+        // yoyo already in the trash, it means "deleted forever".
+        if (deletedAt && isBlankRecord(y)) {
+          if (existing.deleted_at) purged.push(purgeRows([existing]));
+          const rev = nextRev();
+          db.prepare('UPDATE yoyos SET updated_at = ?, deleted_at = ?, rev = ? WHERE id = ?').run(updatedAt, deletedAt, rev, existing.id);
+          results.push(listResult({ uuid, applied: true, rev, missingPhotos: [] }, photosOk, videosOk));
+          continue;
         }
         const rev = nextRev();
         db.prepare(SYNC_UPDATE_SQL).run({ ...y, updated_at: updatedAt, deleted_at: deletedAt, rev, id: existing.id });
@@ -1491,6 +1572,7 @@ app.post('/api/sync/push', (req, res) => {
     }
   })();
   removePhotoFiles(removedPhotos);
+  for (const p of purged) removePurgedFiles(p);
 
   res.json({ serverTime: nowSql(), latestRev: currentRev(), results });
 });
@@ -2314,6 +2396,14 @@ async function restoreFromZip(zipPath, res) {
   const backupUuids = new Set(yoyoRows.map((r) => String(r.uuid || '').toLowerCase()).filter(Boolean));
   const vanished = db.prepare("SELECT uuid, deleted_at FROM yoyos WHERE uuid IS NOT NULL AND uuid != ''").all()
     .filter((r) => !backupUuids.has(String(r.uuid).toLowerCase()));
+  // Those already in the trash stay there whole, so an Apple app publish doesn't
+  // take away the chance to restore something deleted here.
+  const keptTrash = trashedRows().filter((r) => r.uuid && !backupUuids.has(String(r.uuid).toLowerCase())).map((row) => ({
+    row,
+    photos: db.prepare('SELECT * FROM photos WHERE yoyo_id = ?').all(row.id),
+    videos: db.prepare('SELECT * FROM videos WHERE yoyo_id = ?').all(row.id),
+  }));
+  const keptTrashUuids = new Set(keptTrash.map(({ row }) => row.uuid));
 
   try {
     db.transaction(() => {
@@ -2330,7 +2420,15 @@ async function restoreFromZip(zipPath, res) {
       }
       const now = nowSql();
       const tomb = db.prepare('INSERT INTO yoyos (uuid, deleted_at, updated_at) VALUES (?, ?, ?)');
-      for (const r of vanished) tomb.run(r.uuid, r.deleted_at || now, now);
+      for (const r of vanished) if (!keptTrashUuids.has(r.uuid)) tomb.run(r.uuid, r.deleted_at || now, now);
+      const rowByUuid = db.prepare('SELECT id FROM yoyos WHERE uuid = ?');
+      const taken = (table, uuid) => !!db.prepare(`SELECT 1 FROM ${table} WHERE lower(uuid) = lower(?)`).get(uuid);
+      for (const { row: { id, ...row }, photos, videos } of keptTrash) {
+        insertFrom('yoyos', yoyoCols, row);
+        const yoyo_id = rowByUuid.get(row.uuid).id;
+        for (const { id: _id, ...p } of photos) if (!taken('photos', p.uuid)) insertFrom('photos', photoCols, { ...p, yoyo_id });
+        for (const { id: _id, ...v } of videos) if (!taken('videos', v.uuid)) insertFrom('videos', videoCols, { ...v, yoyo_id });
+      }
       if (fieldRows) {
         db.prepare('DELETE FROM field_defs').run();
         for (const f of fieldRows) insertFrom('field_defs', fieldCols, f);
