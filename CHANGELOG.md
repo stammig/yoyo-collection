@@ -5,6 +5,9 @@ changes app behavior gets an entry — newest first.
 
 ## 2027-01-02
 - **Fixes.**
+  - After an update, browsers load the new scripts and styles right away. On
+    hosts that cache those files for days, returning visitors kept the old
+    ones, and photos without a thumbnail showed as blank.
   - Uploading photos to a yoyo that no longer exists doesn't leave the files
     behind on disk.
   - A synced photo whose id belongs to another yoyo is refused (409) before it
