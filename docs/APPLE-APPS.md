@@ -25,8 +25,10 @@ Errors are always JSON `{"error": "…"}`; the app shows that text.
 Built by `BackupExporter.swift` (`APPLE_SCHEMA` in `test/fixtures.js` copies it):
 
 - Two tables only: `yoyos` and `photos`. There's no `rev`, `sale_listed_at`,
-  `videos`, `field_defs` or `settings`. Restore keeps the site's own videos,
-  custom field definitions and sale notes when a backup has none.
+  `videos`, `field_defs`, `settings`, `cases` or `case_items`. Restore keeps the
+  site's own videos, custom field definitions, sale notes and display cases when
+  a backup has none. Case slots are keyed by yoyo uuid, so they survive the new
+  ids each publish brings.
 - uuids are **UPPERCASE** (Swift's `UUID().uuidString`). The server compares
   uuids without regard to case, and never rewrites the case of a stored uuid or
   filename.
