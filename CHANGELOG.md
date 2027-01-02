@@ -4,6 +4,12 @@ All notable changes to this project are documented here. Every commit that
 changes app behavior gets an entry — newest first.
 
 ## 2027-01-02
+- **Display cases.** A new owner-only Cases page shows each real case or shelf
+  as a 12- or 24-slot grid. Drag yoyos into their slots, or pick a yoyo and a
+  slot (this also works by keyboard and touch). Dropping onto a taken slot
+  swaps the two when the yoyo came from another slot. A yoyo's details say
+  where it is kept. Backups include cases, and publishing from the Apple apps
+  or syncing from Android leaves them in place.
 - **Fixes.**
   - Uploading photos to a yoyo that no longer exists doesn't leave the files
     behind on disk.

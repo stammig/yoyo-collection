@@ -29,6 +29,7 @@
         <button class="nav-item hidden" data-view="arrivals" id="navArrivals"><span>Arrivals</span></button>
         <button class="nav-item" data-view="sale" id="navSale"><span>For sale</span></button>
         <button class="nav-item hidden" data-view="sold" id="navSold"><span>Sold</span></button>
+        <button class="nav-item hidden" data-view="cases" id="navCases"><span>Cases</span></button>
         <button class="nav-item" data-view="insights"><span>Insights</span></button>
       </nav>
       <div class="topbar-right">
@@ -211,6 +212,9 @@
 
         <!-- ============ Sold ============ -->
         <section id="viewSold" class="view hidden"></section>
+
+        <!-- ============ Display cases ============ -->
+        <section id="viewCases" class="view hidden"></section>
 
         <!-- ============ Insights ============ -->
         <section id="viewInsights" class="view hidden"></section>
@@ -602,6 +606,7 @@
   <!-- Toast notifications -->
   <div id="toastWrap" class="toast-wrap" aria-live="polite"></div>
 
+  <script src="/cases.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

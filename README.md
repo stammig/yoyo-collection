@@ -43,6 +43,7 @@ anything.
 - **Arrivals** — a calendar of on-order yoyos by ETA, with inline tracking/ETA
   editing and an optional carrier "Query ETA" button.
 - **Insights** — collection totals, portfolio value, a weight and size map, standouts, charts, milestones, and a random throw picker. The playful parts are private unless you share them in Settings.
+- **Display cases** — a 12- or 24-slot grid for each real case or shelf; drag yoyos into the slots they sit in. Only you can see them.
 - **CSV import / export** and **full backup / restore** (database + photos as one zip).
 - **Custom fields** — add your own beyond the built-ins.
 - **Public showcase mode** — set a password so visitors see a read-only
@@ -271,6 +272,9 @@ Handy if you want to script against it (subject to the access mode above):
 - `POST /api/yoyos/:id/photos`, `DELETE /api/photos/:photoId`
 - `POST /api/yoyos/:id/videos` — JSON `{ url, title? }`, attach a YouTube /
   Instagram link; `DELETE /api/videos/:videoId`
+- `GET/POST /api/cases`, `PUT/DELETE /api/cases/:id` — display cases, JSON
+  `{ name, slots }` with 12 or 24 slots; `PUT /api/cases/:id/slots/:slot` — JSON
+  `{ yoyo_id }`, and `DELETE` to empty it. Slots count from 0. Owner only
 - `POST /api/track` — carrier ETA look-up (needs carrier creds)
 - `GET /api/stats`, `GET /api/config`
 - `GET /api/backup.zip`, `POST /api/restore`
