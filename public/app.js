@@ -36,6 +36,7 @@ let readOnlyState = false;
 let trackingEnabledState = false; // whether any carrier tracking API is configured
 let demoModeState = false;  // public demo: login works but writes are blocked server-side
 let publicInsights = false;  // the owner shares the playful Insights sections with visitors
+let publicWishlist = false;  // the owner shows the wishlist on the public For Sale page
 let saleNotes = '';         // owner-editable shipping/sale notes shown on the For Sale page
 let currentView = 'collection'; // 'collection' | 'arrivals' | 'insights'
 
@@ -502,10 +503,15 @@ function refreshDatalists() {
 // Sold yoyos are history — they live on the Sold page, not in the active
 // collection. Everything that means "the collection" starts from ownedYoyos().
 function isSold(y) { return y.sale_status === 'Sold'; }
-function ownedYoyos() { return yoyos.filter((y) => !isSold(y)); }
+// Wishlist yoyos aren't owned at all: they live on the Wishlist page (and, if
+// shared, the public For Sale page), and count toward nothing else.
+function isWishlist(y) { return !!y.wishlist; }
+function isOnOrder(y) { return !y.in_hand && !isWishlist(y); }
+function everOwnedYoyos() { return yoyos.filter((y) => !isWishlist(y)); } // includes Sold: lifetime spending
+function ownedYoyos() { return everOwnedYoyos().filter((y) => !isSold(y)); }
 
 // Applies the current `filters` (search, checkboxes, ranges) and sort order to
-// the owned (non-sold) yoyos. This is the single source of truth for "what's
+// the owned (non-sold, non-wishlist) yoyos. This is the single source of truth for "what's
 // currently visible" — every render function (tiles, rows, stats, insights)
 // starts from its result.
 function filteredYoyos() {
@@ -1294,9 +1300,9 @@ function wireLedgerViewsControl(page) {
 // ============================================================
 //  View router (Collection / Arrivals / Insights)
 // ============================================================
-const OWNER_VIEWS = ['arrivals', 'sold', 'cases'];
 // Switches between the Collection / Arrivals / For Sale / Sold / Insights
 // views, remembering the choice and rendering the newly-active one.
+const OWNER_VIEWS = ['arrivals', 'wishlist', 'sold', 'cases'];
 function setView(v) {
   if (OWNER_VIEWS.includes(v) && !isOwnerState) v = 'collection';
   currentView = v;
@@ -1306,14 +1312,16 @@ function setView(v) {
   $('#viewCollection').classList.toggle('hidden', v !== 'collection');
   $('#viewGallery').classList.toggle('hidden', v !== 'gallery');
   $('#viewArrivals').classList.toggle('hidden', v !== 'arrivals');
+  $('#viewWishlist').classList.toggle('hidden', v !== 'wishlist');
   $('#viewSale').classList.toggle('hidden', v !== 'sale');
   $('#viewSold').classList.toggle('hidden', v !== 'sold');
   $('#viewInsights').classList.toggle('hidden', v !== 'insights');
   $('#viewCases').classList.toggle('hidden', v !== 'cases');
-  $('#viewTitle').textContent = v === 'gallery' ? 'Gallery' : v === 'arrivals' ? 'Arrivals' : v === 'sale' ? 'For Sale' : v === 'sold' ? 'Sold' : v === 'insights' ? 'Insights' : v === 'cases' ? 'Display cases' : 'Collection';
+  $('#viewTitle').textContent = v === 'gallery' ? 'Gallery' : v === 'arrivals' ? 'Arrivals' : v === 'wishlist' ? 'Wishlist' : v === 'sale' ? 'For Sale' : v === 'sold' ? 'Sold' : v === 'insights' ? 'Insights' : v === 'cases' ? 'Display cases' : 'Collection';
   updateToolbar();
   if (v === 'gallery') renderGallery();
   else if (v === 'arrivals') renderArrivals();
+  else if (v === 'wishlist') renderWishlist();
   else if (v === 'sale') renderSale();
   else if (v === 'sold') renderSold();
   else if (v === 'insights') renderInsights();
@@ -1327,6 +1335,7 @@ function updateToolbar() {
 function refreshCurrentView() {
   if (currentView === 'gallery') renderGallery();
   else if (currentView === 'arrivals') renderArrivals();
+  else if (currentView === 'wishlist') renderWishlist();
   else if (currentView === 'sale') renderSale();
   else if (currentView === 'sold') renderSold();
   else if (currentView === 'insights') renderInsights();
@@ -1353,6 +1362,7 @@ function buildPayload(y) {
   p.in_hand = !!y.in_hand;
   p.favorite = !!y.favorite;
   p.retired = !!y.retired;
+  p.wishlist = !!y.wishlist;
   p.custom = y.custom || {};
   return p;
 }
@@ -1389,6 +1399,7 @@ function showCardMenu(e, id) {
   menu.innerHTML =
     `<button data-act="fav">${y.favorite ? SVG.starOutline : SVG.star}<span>${y.favorite ? 'Unfavorite' : 'Favorite'}</span></button>` +
     `<button data-act="inhand">${SVG.box}<span>${y.in_hand ? 'Mark on order' : 'Mark in hand'}</span></button>` +
+    (isOnOrder(y) ? `<button data-act="wish">${SVG.starOutline}<span>Move to wishlist</span></button>` : '') +
     `<button data-act="retired">${SVG.check}<span>${y.retired ? 'Unmark retired' : 'Mark retired'}</span></button>` +
     `<button data-act="edit">${SVG.edit}<span>Edit…</span></button>` +
     `<button data-act="colorway">${SVG.copyPlus}<span>New colorway…</span></button>` +
@@ -1403,6 +1414,7 @@ function showCardMenu(e, id) {
   const quick = (changes) => { dismissCardMenu(); patchYoyo(id, changes).then(loadAll).catch((err) => toast(err.message, 'error')); };
   menu.querySelector('[data-act="fav"]').onclick = () => { dismissCardMenu(); toggleFavorite(id); };
   menu.querySelector('[data-act="inhand"]').onclick = () => quick({ in_hand: !y.in_hand });
+  menu.querySelector('[data-act="wish"]')?.addEventListener('click', () => quick({ wishlist: true }));
   menu.querySelector('[data-act="retired"]').onclick = () => quick({ retired: !y.retired });
   menu.querySelector('[data-act="edit"]').onclick = () => { dismissCardMenu(); openEdit(id); };
   menu.querySelector('[data-act="colorway"]').onclick = () => { dismissCardMenu(); openColorway(id); };
@@ -1449,6 +1461,7 @@ const selectedIds = new Set();
 
 const BULK_FIELDS = [
   { key: 'in_hand', label: 'In hand', type: 'bool' },
+  { key: 'wishlist', label: 'On wishlist', type: 'bool' },
   { key: 'favorite', label: 'Favorite', type: 'bool' },
   { key: 'retired', label: 'Retired', type: 'bool' },
   { key: 'composition', label: 'Composition', type: 'select', seeds: ['BI', 'MN', 'TRI'] },
@@ -1938,7 +1951,7 @@ function relativeETA(d) {
 function arrivalGroups() {
   const map = new Map();
   for (const y of yoyos) {
-    if (y.in_hand) continue;
+    if (!isOnOrder(y)) continue;
     const d = parseDay(y.eta);
     if (!d) continue;
     const key = d.getTime();
@@ -2017,7 +2030,7 @@ function arrivalsColumns() {
 }
 const cmpNum = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 function arrivalsFilteredSorted() {
-  const items = yoyos.filter((y) => !y.in_hand);
+  const items = yoyos.filter(isOnOrder);
   const key = arrivalsView.sort;
   const numeric = FIELD_BY_KEY[key]?.num || NUMERIC_KEYS.has(key);
   const flip = arrivalsView.sortDir === 'desc' ? -1 : 1;
@@ -2177,10 +2190,10 @@ function renderArrivals() {
       `<div class="arrivals-block"><h3>Upcoming arrivals</h3>` +
       (upcoming.length ? upcoming.flatMap((g) => g.items.map((y) => arrivalRow(y, relativeETA(g.day)))).join('') : '<p class="hint">Nothing scheduled.</p>') + `</div>`;
   }
-  const nd = yoyos.filter((y) => !y.in_hand && !parseDay(y.eta));
+  const nd = yoyos.filter((y) => isOnOrder(y) && !parseDay(y.eta));
   const ndHTML = nd.length ? `<div class="arrivals-block"><h3>On order · no date</h3>` + nd.map((y) => arrivalRow(y, 'Awaiting ship date')).join('') + `</div>` : '';
 
-  const onWay = yoyos.filter((y) => !y.in_hand).length;
+  const onWay = yoyos.filter(isOnOrder).length;
   const intro = onWay
     ? `<p class="arrivals-intro">${onWay} on the way. Edit tracking or an ETA inline; mark one arrived and it moves onto the shelf.</p>`
     : '';
@@ -2238,6 +2251,67 @@ function renderArrivals() {
 }
 
 // ============================================================
+//  Wishlist (yoyos wanted, not owned; private unless shared in Settings)
+// ============================================================
+function wishlistYoyos() {
+  return yoyos.filter(isWishlist).sort((a, b) => (b.favorite ? 1 : 0) - (a.favorite ? 1 : 0)
+    || String(a.brand || '').localeCompare(String(b.brand || '')) || String(a.model || '').localeCompare(String(b.model || '')));
+}
+// One wanted yoyo, for the owner's Wishlist page and the public "Looking for" list.
+function wishCardHTML(y) {
+  const sub = [y.color, y.edition].filter(Boolean).map(esc).join(' · ');
+  const actions = canEditState ? `<div class="sale-actions">
+      <button type="button" class="btn btn-primary btn-sm" data-wish-got="${y.id}">Got it</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-wish-ordered="${y.id}">Ordered it</button>
+    </div>` : '';
+  return `<article class="sale-card" data-id="${y.id}" role="button" tabindex="0" aria-label="${esc(y.brand)} ${esc(y.model)}">
+      <div class="sale-photo">${y.photos[0]
+        ? `<img src="${esc(y.photos[0].thumbUrl || y.photos[0].url)}" alt="${esc(y.model)}" loading="lazy" decoding="async" data-fallback="${esc(y.photos[0].url)}" />`
+        : '<span class="placeholder"></span>'}</div>
+      <div class="sale-body">
+        <div class="sale-brand">${esc(y.brand)}</div>
+        <div class="sale-model">${esc(y.model)}${y.favorite ? ` <span class="card-fav-inline">${SVG.star}</span>` : ''}</div>
+        ${sub ? `<div class="sale-sub">${sub}</div>` : ''}
+        ${isOwnerState && y.retail != null ? `<div class="sale-price">${money(y.retail)} <span class="sale-or">retail</span></div>` : ''}
+        ${actions}
+      </div>
+    </article>`;
+}
+function renderWishlist() {
+  const wrap = $('#viewWishlist');
+  const items = wishlistYoyos();
+  const add = canEditState ? '<button type="button" class="btn btn-primary btn-sm" data-wish-add>Add to wishlist</button>' : '';
+  const shared = publicWishlist ? 'Visitors see this list on your For Sale page.' : 'Only you can see this list. You can share it in Settings.';
+  wrap.innerHTML = `<div class="wish-bar"><p class="sale-intro">${items.length ? `${plural(items.length, 'yoyo')} on the hunt. ` : ''}${shared}</p>${add}</div>`
+    + (items.length ? `<div class="sale-grid">${items.map(wishCardHTML).join('')}</div>`
+      : '<div class="insight-note">Nothing on your wishlist yet. Add a yoyo you’re after, or open one that’s on order and choose “Move to wishlist”.</div>');
+  wrap.querySelector('[data-wish-add]')?.addEventListener('click', () => {
+    openAdd();
+    form.wishlist.checked = true;
+    $('#modalTitle').textContent = 'Add to wishlist';
+    $('#saveBtn').textContent = 'Add to wishlist';
+    markFormClean(); // the preset isn't the user's own edit
+  });
+  const ids = items.map((y) => y.id);
+  wrap.querySelectorAll('.sale-card[data-id]').forEach((el) => {
+    const open = (e) => { if (!e.target.closest('button')) openDetail(Number(el.dataset.id), ids); };
+    el.addEventListener('click', open);
+    el.addEventListener('keydown', (e) => {
+      if ((e.key !== 'Enter' && e.key !== ' ') || e.target !== el) return;
+      e.preventDefault(); open(e);
+    });
+  });
+  const wire = (attr, changes, done) => wrap.querySelectorAll(`[data-wish-${attr}]`).forEach((b) => b.addEventListener('click', async () => {
+    if (demoGuard()) return;
+    b.disabled = true;
+    try { await patchYoyo(Number(b.getAttribute(`data-wish-${attr}`)), changes); await loadAll(); toast(done, 'ok'); }
+    catch (err) { b.disabled = false; toast(err.message, 'error'); }
+  }));
+  wire('got', { in_hand: true }, 'Moved to your collection, in hand.');
+  wire('ordered', { wishlist: false }, 'Moved to Arrivals.');
+}
+
+// ============================================================
 //  For Sale (public marketplace of items listed for sale / trade)
 // ============================================================
 const FOR_SALE_STATUSES = new Set(['For Sale', 'For Trade', 'For Sale or Trade']);
@@ -2271,12 +2345,13 @@ function saleCardHTML(y) {
       </div>
     </article>`;
 }
-// Fetches the site-wide settings. If that fails, the Insights extras stay private.
+// Fetches the site-wide settings. If that fails, the Insights extras and the wishlist stay private.
 async function loadSettings() {
   let s = {};
   try { s = await api('/api/settings'); } catch { /* defaults */ }
   saleNotes = s.sale_notes || '';
   publicInsights = s.public_insights === '1';
+  publicWishlist = s.public_wishlist === '1';
 }
 // Notes block: an editable textarea for the owner (not in demo), read-only text
 // for visitors. Only renders for visitors when there's something to show.
@@ -2392,6 +2467,117 @@ async function copyListingText(ids) {
     toast('Could not copy to clipboard.', 'error');
     return false;
   }
+}
+
+// ---- BST post (buy/sell/trade): every listing in one post, for Reddit or Discord ----
+// Text from the collection goes into Markdown, so characters that mean something
+// there are escaped, and line breaks (which would end a table row) become spaces.
+function mdText(v) {
+  return String(v ?? '').replace(/\s+/g, ' ').trim().replace(/[\\`*_~|[\]<>^]/g, '\\$&');
+}
+function bstPrice(y) {
+  const wantsTrade = y.sale_status !== 'For Sale';
+  if (y.sale_price == null) return wantsTrade ? 'Open to trade' : 'Ask';
+  return `${money(y.sale_price)}${wantsTrade ? ' or trade' : ''}`;
+}
+// format: 'reddit' (a Markdown table) or 'discord' (one short block each, also
+// right for forums, which don't all draw tables). `base` is the site's address,
+// or '' to leave links out. `wanted` is the wishlist, when it should be included.
+function bstPostText(items, { format = 'reddit', base = '', notes = '', wanted = [] } = {}) {
+  const reddit = format === 'reddit';
+  const name = (y) => mdText(`${y.brand || ''} ${y.model || ''}`) || 'Yoyo';
+  const specs = (y) => [
+    y.composition, y.body_material,
+    y.weight_g ? `${trimNum(y.weight_g)} g` : '', y.diameter_mm ? `${trimNum(y.diameter_mm)} mm` : '',
+  ].filter(Boolean).map(mdText).join(' · ');
+  const parts = [];
+  if (reddit && items.length) {
+    const rows = items.map((y) => {
+      const title = base ? `[${name(y)}](${base}/y/${y.id})` : name(y);
+      return `| ${[title, mdText(y.color), mdText(y.condition), specs(y), bstPrice(y)].join(' | ')} |`;
+    });
+    parts.push(['| Yoyo | Color | Condition | Specs | Price |', '|:--|:--|:--|:--|:--|', ...rows].join('\n'));
+  } else {
+    parts.push(...items.map((y) => [
+      `**${name(y)}** – ${bstPrice(y)}`,
+      [mdText(y.color), mdText(y.condition), specs(y)].filter(Boolean).join(' · '),
+      base ? `${base}/y/${y.id}` : '',
+    ].filter(Boolean).join('\n')));
+  }
+  if (wanted.length) {
+    parts.push(`**Looking for (ISO)**\n${reddit ? '\n' : ''}` // Reddit needs a blank line before a list
+      + wanted.map((y) => `- ${name(y)}${y.color ? ` (${mdText(y.color)})` : ''}`).join('\n'));
+  }
+  // The owner's own words, kept as typed. Reddit joins single line breaks unless a line ends in two spaces.
+  const note = notes.trim();
+  if (note) parts.push(reddit ? note.replace(/([^\n])\n(?!\n)/g, '$1  \n') : note);
+  return parts.join('\n\n');
+}
+const DISCORD_LIMIT = 2000;
+// An address only this computer or home network can open makes useless links.
+const isPrivateHost = (h) => /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|\[)/.test(h)
+  || /\.(local|lan|home|internal)$/.test(h) || !h.includes('.');
+
+function openBstDialog(ids) {
+  const items = ids.map((id) => yoyos.find((y) => y.id === id)).filter(Boolean);
+  if (!items.length) return;
+  const wanted = wishlistYoyos();
+  const localOnly = isPrivateHost(location.hostname);
+  let format = 'reddit';
+  try { if (localStorage.getItem('yoyoBstFormat') === 'discord') format = 'discord'; } catch { /* ignore */ }
+  const check = (id, label, on) => `<label class="bst-check"><input type="checkbox" id="${id}" ${on ? 'checked' : ''} /> ${label}</label>`;
+  const card = saleDialog(
+    `BST post · ${items.length} yoyo${items.length === 1 ? '' : 's'}`,
+    `<div class="be-row"><label for="bstFormat">Post to</label><select id="bstFormat">
+        <option value="reddit">Reddit</option><option value="discord">Discord or a forum</option></select></div>
+      <div class="bst-checks">
+        ${check('bstLinks', 'Link each yoyo to its page', !localOnly)}
+        ${saleNotes.trim() ? check('bstNotes', 'Shipping &amp; sale notes', true) : ''}
+        ${wanted.length ? check('bstWanted', `My wishlist (${wanted.length})`, false) : ''}
+      </div>
+      <textarea id="bstText" rows="12" aria-label="Post text, editable before copying" spellcheck="false"></textarea>
+      <p class="hint" id="bstHint" aria-live="polite"></p>`,
+    async (c, close) => {
+      const box = c.querySelector('#bstText');
+      try {
+        await navigator.clipboard.writeText(box.value);
+        close();
+        toast('BST post copied.', 'ok');
+      } catch {
+        // No clipboard access (a plain http address, say): leave it ready to copy by hand.
+        box.focus(); box.select();
+        toast('Your browser blocked copying. The text is selected, so press Ctrl+C or ⌘C.', 'error');
+      }
+    },
+  );
+  card.classList.remove('modal-sm');
+  card.classList.add('bst-card');
+  card.querySelector('[data-act="apply"]').textContent = 'Copy post';
+  const el = (id) => card.querySelector('#' + id);
+  el('bstFormat').value = format;
+  const hint = () => {
+    const n = el('bstText').value.length;
+    const tips = [];
+    if (el('bstFormat').value === 'reddit') tips.push('Paste it with Reddit’s editor in Markdown mode, or the table shows as plain text.');
+    else if (n > DISCORD_LIMIT) tips.push(`${n.toLocaleString()} characters. Discord allows ${DISCORD_LIMIT.toLocaleString()} in one message, so send it in parts or select fewer yoyos.`);
+    if (localOnly && el('bstLinks').checked) tips.push('You opened this site at a private address, so other people can’t open these links.');
+    el('bstHint').textContent = tips.join(' ');
+  };
+  const build = () => {
+    el('bstText').value = bstPostText(items, {
+      format: el('bstFormat').value,
+      base: el('bstLinks').checked ? location.origin : '',
+      notes: el('bstNotes')?.checked ? saleNotes : '',
+      wanted: el('bstWanted')?.checked ? wanted : [],
+    });
+    hint();
+  };
+  el('bstFormat').addEventListener('change', () => {
+    try { localStorage.setItem('yoyoBstFormat', el('bstFormat').value); } catch { /* ignore */ }
+  });
+  card.querySelectorAll('select, input').forEach((c) => c.addEventListener('change', build));
+  el('bstText').addEventListener('input', hint);
+  build();
 }
 
 function saleStatsHTML(items) {
@@ -2540,6 +2726,7 @@ function renderSaleSelectionBar() {
     `<button type="button" class="btn btn-ghost btn-sm" data-act="price" ${n ? '' : 'disabled'}>Adjust price…</button>` +
     `<button type="button" class="btn btn-ghost btn-sm" data-act="status" ${n ? '' : 'disabled'}>Change status…</button>` +
     `<button type="button" class="btn btn-ghost btn-sm" data-act="copy" ${n ? '' : 'disabled'}>Copy listing text</button>` +
+    `<button type="button" class="btn btn-ghost btn-sm" data-act="bst" ${n ? '' : 'disabled'}>BST post…</button>` +
     `<button type="button" class="btn btn-danger btn-sm" data-act="del" ${n ? '' : 'disabled'}>Delete</button>` +
     `<button type="button" class="btn btn-ghost btn-sm" data-act="done">Done</button>`;
   bar.querySelector('[data-act="all"]').onclick = () => { saleFilteredSorted().forEach((y) => saleSelectedIds.add(y.id)); renderSaleBody(); };
@@ -2550,6 +2737,7 @@ function renderSaleSelectionBar() {
   bar.querySelector('[data-act="price"]').onclick = () => openSaleDiscountDialog(shown());
   bar.querySelector('[data-act="status"]').onclick = () => openSaleStatusDialog(shown());
   bar.querySelector('[data-act="copy"]').onclick = () => copyListingText(shown());
+  bar.querySelector('[data-act="bst"]').onclick = () => openBstDialog(shown());
   bar.querySelector('[data-act="del"]').onclick = () => bulkDeleteSale(shown());
   bar.querySelector('[data-act="done"]').onclick = () => setSaleSelectMode(false);
 }
@@ -2679,6 +2867,7 @@ function openSaleStatusDialog(ids) {
 // every re-render.
 function syncSaleControls() {
   $('#saleStats').classList.toggle('hidden', !isOwnerState);
+  $('#saleBst').classList.toggle('hidden', !isOwnerState); // works in read-only mode too: it changes nothing
   $('#saleControls').classList.toggle('hidden', !canEditState);
   if (!canEditState) return;
   $('#saleSearch').value = saleView.q;
@@ -2717,8 +2906,14 @@ function renderSaleBody() {
       ? `<p class="sale-intro">${items.length} yoyo${items.length === 1 ? '' : 's'} available — tap any for full specs and photos.</p>`
         + `<div class="sale-grid">${items.map(saleCardHTML).join('')}</div>`
       : '<div class="insight-note">Nothing listed for sale or trade right now — check back soon.</div>';
+    const wanted = wishlistYoyos(); // empty unless the owner shares it
+    if (wanted.length) {
+      body.innerHTML += `<h2 class="wish-heading">Looking for</h2>
+        <p class="sale-intro">Have one of these to sell or trade? Get in touch.</p>
+        <div class="sale-grid">${wanted.map(wishCardHTML).join('')}</div>`;
+    }
     wireCopyButtons(body);
-    const publicList = items.map((y) => y.id);
+    const publicList = [...items, ...wanted].map((y) => y.id);
     body.querySelectorAll('.sale-card[data-id]').forEach((el) => {
       const id = Number(el.dataset.id);
       el.addEventListener('click', () => openDetail(id, publicList));
@@ -2729,6 +2924,7 @@ function renderSaleBody() {
 
   const items = saleFilteredSorted();
   $('#saleStats').innerHTML = saleStatsHTML(items);
+  $('#saleBstBtn').disabled = !items.length;
   if (!yoyos.some((y) => isForSale(y.sale_status))) {
     body.innerHTML = '<div class="insight-note">Nothing listed yet. Mark a yoyo For Sale or For Trade to see it here.</div>';
   } else if (!items.length) {
@@ -2790,6 +2986,7 @@ function wireSaleControlsOnce() {
     saleView.mode = btn.dataset.saleView; saveSaleView(); syncSaleControls(); renderSaleBody();
   }));
   $('#saleSelectBtn').addEventListener('click', () => setSaleSelectMode(!saleSelectMode));
+  $('#saleBstBtn').addEventListener('click', () => openBstDialog(saleFilteredSorted().map((y) => y.id)));
 }
 // Renders the For Sale page: shipping/sale notes, then either the public
 // storefront grid (visitors) or the full seller toolset (owner) — see
@@ -3013,7 +3210,7 @@ function tallyTop(arr, key, n) {
 // Total `paid` per brand, top `n` by spend descending — for the Insights "Spend by brand" chart.
 function spendByBrand(n) {
   const m = {};
-  for (const y of yoyos) { if (y.paid == null || !y.brand) continue; m[y.brand] = (m[y.brand] || 0) + y.paid; }
+  for (const y of everOwnedYoyos()) { if (y.paid == null || !y.brand) continue; m[y.brand] = (m[y.brand] || 0) + y.paid; }
   return Object.entries(m).map(([name, amount]) => ({ name, amount })).sort((a, b) => b.amount - a.amount).slice(0, n);
 }
 // Yoyo counts by composition (mono/bi/tri-material) across the owned
@@ -3597,7 +3794,7 @@ function acquisitionHTML(owned) {
 // publicInsights says.
 function renderInsights() {
   const wrap = $('#viewInsights');
-  if (!yoyos.length) { wrap.innerHTML = '<div class="insight-note">Add some yoyos to see insights.</div>'; return; }
+  if (!everOwnedYoyos().length) { wrap.innerHTML = '<div class="insight-note">Add some yoyos to see insights.</div>'; return; }
   const admin = isOwnerState;
   // Owned = the active collection. Sold yoyos still count toward lifetime
   // spend (Total paid / Recovered / Net spent) but not collection metrics.
@@ -3605,7 +3802,7 @@ function renderInsights() {
   const count = owned.length;
   const inHand = owned.filter((y) => y.in_hand).length;
   const totalRetail = owned.reduce((a, y) => a + (y.retail || 0), 0);
-  const totalPaid = yoyos.reduce((a, y) => a + (y.paid || 0), 0);
+  const totalPaid = everOwnedYoyos().reduce((a, y) => a + (y.paid || 0), 0);
   const soldYoyos = yoyos.filter(isSold);
   const recovered = soldYoyos.reduce((a, y) => a + recoveredAmount(y), 0);
   const nets = soldYoyos.map(saleNet).filter((v) => v != null);
@@ -3820,7 +4017,8 @@ function openDetail(id, list) {
     const act = b.dataset.da;
     if (act === 'edit') { openEdit(id, true); return; }
     const changes = act === 'favorite' ? { favorite: !y.favorite }
-      : act === 'in_hand' ? { in_hand: !y.in_hand } : { retired: !y.retired };
+      : act === 'in_hand' ? { in_hand: !y.in_hand }
+      : act === 'wishlist' ? { wishlist: !y.wishlist } : { retired: !y.retired };
     patchYoyo(id, changes).then(loadAll).then(() => { if (detailId === id) openDetail(id); }).catch((err) => toast(err.message, 'error'));
   }));
   // Click a chip to filter by it
@@ -3844,7 +4042,7 @@ function detailHTML(y) {
   if (y.condition) chips.push(`<span class="tag clickable" data-filt="conditions:${esc(y.condition)}">${esc(y.condition)}</span>`);
   if (y.color) chips.push(`<span class="tag">${esc(y.color)}</span>`);
   const chipHTML = chips.join('');
-  const statusBadge = isOwnerState
+  const statusBadge = isWishlist(y) ? `<span class="status-badge order">${isOwnerState ? 'Wishlist' : 'Looking for'}</span>` : isOwnerState
     ? `<span class="status-badge ${y.in_hand ? 'in' : 'order'}">${y.in_hand ? 'In hand' : 'On order'}</span>` : '';
   const retiredBadge = y.retired ? '<span class="status-badge retired">Retired</span>' : '';
 
@@ -3861,7 +4059,8 @@ function detailHTML(y) {
   // One-tap actions (owner only) — avoids opening the editor for a single toggle.
   const heroActions = canEditState ? `<div class="detail-hero-actions">
       <button class="hero-act ${y.favorite ? 'on' : ''}" data-da="favorite">${y.favorite ? SVG.star : SVG.starOutline}<span>${y.favorite ? 'Favorited' : 'Favorite'}</span></button>
-      <button class="hero-act ${y.in_hand ? 'on' : ''}" data-da="in_hand">${SVG.box}<span>${y.in_hand ? 'In hand' : 'Mark in hand'}</span></button>
+      <button class="hero-act ${y.in_hand ? 'on' : ''}" data-da="in_hand">${SVG.box}<span>${y.in_hand ? 'In hand' : isWishlist(y) ? 'Got it' : 'Mark in hand'}</span></button>
+      ${y.in_hand || y.sale_status ? '' : `<button class="hero-act" data-da="wishlist">${isWishlist(y) ? SVG.check : SVG.starOutline}<span>${isWishlist(y) ? 'Ordered it' : 'Move to wishlist'}</span></button>`}
       <button class="hero-act ${y.retired ? 'on' : ''}" data-da="retired">${SVG.check}<span>${y.retired ? 'Retired' : 'Mark retired'}</span></button>
       <button class="hero-act" data-da="edit">${SVG.edit}<span>Edit</span></button>
     </div>` : '';
@@ -4519,6 +4718,16 @@ $('#saleTypeSeg').addEventListener('click', (e) => {
 });
 form.sale_status.addEventListener('change', syncSaleType);
 
+// A yoyo is either on the wishlist or owned, so choosing one turns off the other.
+form.wishlist.addEventListener('change', () => {
+  if (!form.wishlist.checked) return;
+  form.in_hand.checked = false;
+  form.sale_status.value = '';
+  syncSaleType();
+});
+form.in_hand.addEventListener('change', () => { if (form.in_hand.checked) form.wishlist.checked = false; });
+form.sale_status.addEventListener('change', () => { if (form.sale_status.value) form.wishlist.checked = false; });
+
 // Renders the form's photo thumbnail strip, with per-photo remove/reorder
 // controls and a "cover" badge on the first one.
 function renderPhotoStrip(photos) {
@@ -4716,6 +4925,7 @@ function collectFormData() {
   data.in_hand = form.in_hand.checked;
   data.favorite = form.favorite.checked;
   data.retired = form.retired.checked;
+  data.wishlist = form.wishlist.checked;
   data.custom = collectCustom();
   // The trade value only means something for a yoyo sold by trade. Switching
   // to Cash (or un-selling) hides the box, so clear it rather than keep a
@@ -5201,7 +5411,7 @@ function num(v) { const n = parseFloat(v); return isNaN(n) ? null : n; }
 function buildFilterPanel() {
   const panel = $('#filterPanel');
   if (!panel) return;
-  const brands = [...new Set(yoyos.map((y) => y.brand).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const brands = [...new Set(everOwnedYoyos().map((y) => y.brand).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   const conds = [...new Set([...(DATALIST_SEEDS.conditionList || []), ...yoyos.map((y) => y.condition).filter(Boolean)])];
   const comps = ['BI', 'MN', 'TRI'];
   const chip = (group, val, label) =>
@@ -5211,7 +5421,7 @@ function buildFilterPanel() {
   panel.innerHTML =
     `<div class="filter-section"><div class="filter-label">Brand</div>
        <div class="filter-checks">${brands.map((b) => {
-         const n = yoyos.filter((y) => y.brand === b).length;
+         const n = everOwnedYoyos().filter((y) => y.brand === b).length;
          return `<label class="filter-check"><input type="checkbox" data-brand="${esc(b)}" ${filters.brands.includes(b) ? 'checked' : ''}><span>${esc(b)}</span><span class="filter-num">${n}</span></label>`;
        }).join('') || '<span class="hint">No brands yet.</span>'}</div>
      </div>` +
@@ -5494,6 +5704,7 @@ async function loadConfig() {
   $('#loginBtn').classList.toggle('hidden', !c.loginEnabled || c.loggedIn);
   $('#logoutBtn').classList.toggle('hidden', !c.loggedIn);
   $('#navArrivals').classList.toggle('hidden', !isOwnerState); // Arrivals is owner-only
+  $('#navWishlist').classList.toggle('hidden', !isOwnerState); // visitors see a shared wishlist under For Sale
   $('#navSold').classList.toggle('hidden', !isOwnerState); // Sold history is owner-only
   $('#navCases').classList.toggle('hidden', !isOwnerState); // so are display cases
   if (!isOwnerState && OWNER_VIEWS.includes(currentView)) setView('collection');
@@ -5503,6 +5714,7 @@ async function loadConfig() {
   if (ro) ro.classList.toggle('hidden', !isOwnerState);
   const pub = $('#publicInsightsAdmin');
   if (pub) pub.classList.toggle('hidden', !isOwnerState);
+  $('#publicWishlistAdmin')?.classList.toggle('hidden', !isOwnerState);
   const sess = $('#sessionsAdmin');
   if (sess) sess.classList.toggle('hidden', !c.loggedIn);
   const roBox = $('#readOnlyToggle');
@@ -5712,6 +5924,8 @@ $('#settingsBtn').addEventListener('click', () => {
   noteOpener();
   $('#publicInsightsToggle').checked = publicInsights;
   $('#publicInsightsToggle').disabled = !canEditState; // read-only mode refuses the save
+  $('#publicWishlistToggle').checked = publicWishlist;
+  $('#publicWishlistToggle').disabled = !canEditState;
   $('#settingsModal').classList.remove('hidden');
   focusSheet('#settingsModal');
 });
@@ -5744,22 +5958,28 @@ if (readOnlyBox) {
   });
 }
 
-// Shares the playful Insights sections with visitors. Off until the owner says so.
-$('#publicInsightsToggle').addEventListener('change', async (e) => {
-  const box = e.target, on = box.checked;
-  box.disabled = true;
-  try {
-    await api('/api/settings/public_insights', {
-      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value: on ? '1' : '' }),
-    });
-    publicInsights = on;
-    toast(on ? 'Visitors can now see your fun Insights sections.' : 'Your fun Insights sections are private again.', 'ok');
-  } catch (err) {
-    box.checked = !on;
-    toast(err.message || 'Could not change that setting.', 'error');
-  }
-  box.disabled = !canEditState;
-});
+// Settings switches that share something with visitors. Off until the owner says so.
+function wirePublicSwitch(sel, key, apply, onText, offText) {
+  $(sel).addEventListener('change', async (e) => {
+    const box = e.target, on = box.checked;
+    box.disabled = true;
+    try {
+      await api(`/api/settings/${key}`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value: on ? '1' : '' }),
+      });
+      apply(on);
+      toast(on ? onText : offText, 'ok');
+    } catch (err) {
+      box.checked = !on;
+      toast(err.message || 'Could not change that setting.', 'error');
+    }
+    box.disabled = !canEditState;
+  });
+}
+wirePublicSwitch('#publicInsightsToggle', 'public_insights', (on) => { publicInsights = on; },
+  'Visitors can now see your fun Insights sections.', 'Your fun Insights sections are private again.');
+wirePublicSwitch('#publicWishlistToggle', 'public_wishlist', (on) => { publicWishlist = on; refreshCurrentView(); },
+  'Your wishlist now shows on the public For Sale page.', 'Your wishlist is private again.');
 
 // Check GitHub for a newer release. The app never updates itself (a container
 // can't safely restart into a new image) — on a hit we show the exact command

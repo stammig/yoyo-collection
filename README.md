@@ -40,6 +40,10 @@ anything.
   trading, with prices, status badges, and your own shipping/sale notes.
 - **Sharing** — share any single yoyo as its own link (it shows the photo and key
   specs when pasted into a chat app), or download a clean card image to send.
+- **BST posts** — one button turns your listings into a post for Reddit (a table)
+  or Discord and forums, with a link to each yoyo.
+- **Wishlist** — yoyos you're after, kept out of your totals. Private unless you
+  share it on the For Sale page.
 - **Arrivals** — a calendar of on-order yoyos by ETA, with inline tracking/ETA
   editing and an optional carrier "Query ETA" button.
 - **Insights** — collection totals, portfolio value, a weight and size map, standouts, charts, milestones, and a random throw picker. The playful parts are private unless you share them in Settings.

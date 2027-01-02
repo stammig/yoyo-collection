@@ -72,6 +72,9 @@ export function migrate(database) {
   if (!yoyoCols.includes('retired')) {
     database.exec('ALTER TABLE yoyos ADD COLUMN retired INTEGER NOT NULL DEFAULT 0');
   }
+  if (!yoyoCols.includes('wishlist')) {
+    database.exec('ALTER TABLE yoyos ADD COLUMN wishlist INTEGER NOT NULL DEFAULT 0');
+  }
   if (!yoyoCols.includes('sale_status')) {
     database.exec("ALTER TABLE yoyos ADD COLUMN sale_status TEXT NOT NULL DEFAULT ''");
   }
@@ -195,7 +198,7 @@ export function migrate(database) {
 }
 
 // Bump when migrate() gains a step.
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 // True when a database has every column and setting the app and its scripts
 // rely on, without changing it to find out.

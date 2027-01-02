@@ -64,6 +64,14 @@ describe('display cases', () => {
     assert.equal((await s.api(`/api/yoyos/${a.id}`)).status, 200);
   });
 
+  test('a yoyo moved to the wishlist leaves its slot, and a wanted one can not take one', async () => {
+    const c = await addCase(), a = await addYoyo('Alpha');
+    await place(c, 0, a);
+    await s.api(`/api/yoyos/${a.id}`, send('PUT', { wishlist: true }));
+    assert.deepEqual(await layout(), { Shelf: {} });
+    assert.equal((await place(c, 1, a)).status, 404);
+  });
+
   test('bad names, sizes, slots and yoyos are refused', async () => {
     const c = await addCase(), a = await addYoyo('Alpha'), sold = await addYoyo('Gone', { sale_status: 'Sold' });
     assert.equal((await s.api('/api/cases', json({ name: '  ', slots: 12 }))).status, 400);

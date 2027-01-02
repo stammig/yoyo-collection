@@ -51,6 +51,20 @@ working:
 - `PUT /api/yoyos/:id` now changes only the fields it is sent. The apps don't
   use it today; if a future version does, it can send just what changed.
 
+## Wishlist
+
+The website has a `wishlist` flag (1 = wanted, not owned) that the apps don't
+know about yet, so the server protects it:
+
+- `/api/restore` with a database that has no `wishlist` column and no `settings`
+  table (an app publish) keeps the site's wishlist yoyos and their photos. A
+  yoyo that is in both keeps its flag. One the app sends as deleted is deleted.
+- `/api/sync/push` without `wishlist` in a record keeps the flag.
+- In either case, a yoyo sent with `in_hand` or a `sale_status` is owned, so it
+  comes off the wishlist.
+
+Until Android reads the flag, it shows synced wishlist yoyos as on order.
+
 ## CSV
 
 The web CSV export now has a `uuid` column, which `CSVImporter.swift` already

@@ -5,8 +5,8 @@
 
 export const CASE_SIZES = [12, 24];
 const NAME_MAX = 80;
-// A yoyo that can sit in a case: not deleted, and not sold.
-const OWNED = "y.deleted_at IS NULL AND lower(trim(y.sale_status)) != 'sold'";
+// A yoyo that can sit in a case: not deleted, not sold, and not just wished for.
+const OWNED = "y.deleted_at IS NULL AND y.wishlist = 0 AND lower(trim(y.sale_status)) != 'sold'";
 
 const cleanName = (v) => String(v ?? '').trim().slice(0, NAME_MAX);
 
