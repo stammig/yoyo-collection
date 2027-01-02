@@ -35,6 +35,7 @@ let isOwnerState = true;
 let readOnlyState = false;
 let trackingEnabledState = false; // whether any carrier tracking API is configured
 let demoModeState = false;  // public demo: login works but writes are blocked server-side
+let publicInsights = false;  // the owner shares the playful Insights sections with visitors
 let saleNotes = '';         // owner-editable shipping/sale notes shown on the For Sale page
 let currentView = 'collection'; // 'collection' | 'arrivals' | 'insights'
 
@@ -169,6 +170,16 @@ const SVG = {
   tag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z" /> <circle cx="7.5" cy="7.5" r=".5" fill="currentColor" /></svg>',
   scale: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18" /> <path d="m19 8 3 8a5 5 0 0 1-6 0zV7" /> <path d="M3 7h1a17 17 0 0 0 8-2 17 17 0 0 0 8 2h1" /> <path d="m5 8 3 8a5 5 0 0 1-6 0zV7" /> <path d="M7 21h10" /></svg>',
   feather: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.086 18.412A2 2 0 0112.67 19H5v-7.672a2 2 0 01.586-1.414L11.75 3.75a6 6 0 118.49 8.49z" /> <path d="M16 8 2 22" /> <path d="M17.488 15H9" /></svg>',
+  shuffle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 14 4 4-4 4" /><path d="m18 2 4 4-4 4" /><path d="M2 18h1.973a4 4 0 0 0 3.3-1.7l5.454-8.6a4 4 0 0 1 3.3-1.7H22" /><path d="M2 6h1.972a4 4 0 0 1 3.6 2.2" /><path d="M22 18h-6.041a4 4 0 0 1-3.3-1.8l-.359-.45" /></svg>',
+  camera: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" /><circle cx="12" cy="13" r="3" /></svg>',
+  width: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 8 4 4-4 4" /><path d="M2 12h20" /><path d="m6 8-4 4 4 4" /></svg>',
+  diameter: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5" /><path d="M7 12h10" /></svg>',
+  layers: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 2 7l10 5 10-5-10-5z" /><path d="m2 12 10 5 10-5" /><path d="m2 17 10 5 10-5" /></svg>',
+  leaf: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" /><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" /></svg>',
+  heart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" /></svg>',
+  shrink: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14h6v6" /><path d="M20 10h-6V4" /><path d="m14 10 7-7" /><path d="m3 21 7-7" /></svg>',
+  award: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="6" /><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11" /></svg>',
+  globe: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M2 12h20" /><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" /></svg>',
   dots: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></svg>',
   check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>',
   external: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6" /> <path d="M10 14 21 3" /> <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" /></svg>',
@@ -1765,7 +1776,8 @@ function thumbHTML(y, cls) {
   if (p) return `<img class="${cls}" src="${esc(p.thumbUrl || p.url)}" alt="" loading="lazy" data-fallback="${esc(p.url)}">`;
   return `<div class="${cls}"></div>`;
 }
-// Simple horizontal bar chart (used on Insights) from [{ name, value, display }].
+// Simple horizontal bar chart (used on Insights) from [{ name, value, display, filt }].
+// A row with `filt` (an applyQuickFilter spec) is a button that filters Collection.
 function barChart(rows, color) {
   if (!rows.length) return '';
   const max = Math.max(...rows.map((r) => r.value)) || 1;
@@ -1775,7 +1787,8 @@ function barChart(rows, color) {
   // so animateBars() can grow it in on entry while the markup stays correct.
   return `<div class="barchart">` + rows.map((r) => {
     const w = Math.max(2, r.value / max * 100).toFixed(1);
-    return `<div class="bar-row"><span class="bar-name" title="${esc(r.name)}">${esc(r.name)}</span>` +
+    const link = r.filt ? ` data-filt="${esc(r.filt)}" role="button" tabindex="0" aria-label="${esc(r.name)}: ${esc(r.display)}. Show in Collection"` : '';
+    return `<div class="bar-row"${link}><span class="bar-name" title="${esc(r.name)}">${esc(r.name)}</span>` +
       `<div class="bar-track"><div class="bar-fill" data-w="${w}" style="width:${w}%;--bc:${color}"></div></div>` +
       `<span class="bar-val">${esc(r.display)}</span></div>`;
   }).join('') + `</div>`;
@@ -2254,10 +2267,12 @@ function saleCardHTML(y) {
       </div>
     </article>`;
 }
-// Fetches the site-wide settings (currently just the For Sale shipping notes).
+// Fetches the site-wide settings. If that fails, the Insights extras stay private.
 async function loadSettings() {
-  try { const s = await api('/api/settings'); saleNotes = s.sale_notes || ''; }
-  catch { saleNotes = ''; }
+  let s = {};
+  try { s = await api('/api/settings'); } catch { /* defaults */ }
+  saleNotes = s.sale_notes || '';
+  publicInsights = s.public_insights === '1';
 }
 // Notes block: an editable textarea for the owner (not in demo), read-only text
 // for visitors. Only renders for visitors when there's something to show.
@@ -3000,9 +3015,8 @@ function spendByBrand(n) {
 // Yoyo counts by composition (mono/bi/tri-material) across the owned
 // collection, omitting compositions with none.
 function compositionTally() {
-  const labels = { BI: 'Bi-material', MN: 'Mono-material', TRI: 'Tri-material' };
   const owned = ownedYoyos();
-  return ['BI', 'MN', 'TRI'].map((c) => ({ name: labels[c], count: owned.filter((y) => y.composition === c).length })).filter((t) => t.count > 0);
+  return ['BI', 'MN', 'TRI'].map((c) => ({ name: COMP_STYLE[c].name, color: COMP_STYLE[c].color, count: owned.filter((y) => y.composition === c).length })).filter((t) => t.count > 0);
 }
 function metricCard(value, label, cls = '') {
   return `<div class="metric-card"><div class="metric-value ${cls}">${esc(value)}</div><div class="metric-label">${esc(label)}</div></div>`;
@@ -3147,9 +3161,435 @@ function avgSpecsHTML(list) {
   return cards ? insightCard('Average specs', `<div class="metrics-grid">${cards}</div>`) : '';
 }
 
-// Renders the Insights view: headline metrics, standout yoyos (most valuable,
-// best deal, heaviest/lightest), and bar charts. Financial metrics (value,
-// spend, savings, best-deal) are owner-only — public viewers see counts only.
+// ---- Insights: archetype, roulette, real-life trivia, milestones ----
+// Private to the owner unless they turn on "Share the fun Insights sections"
+// in Settings (publicInsights). Visitors' data has no prices and no in_hand
+// (see PUBLIC_KEYS in server.js), so each of these copes with fields missing.
+const pctOf = (n, total) => Math.round((n / total) * 100);
+// The usable (positive) values of a numeric spec. 0 means "not filled in".
+function specValues(list, key) { return list.map((y) => Number(y[key])).filter((v) => v > 0); }
+const meanOf = (vals) => (vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null);
+
+// Names the collector's style. The first rule that fits wins, so the result
+// depends only on the collection. A spec has to be filled in on at least a third
+// of the collection to count, or one measured yoyo could speak for all of them.
+// `badgeIcon` is a key of SVG.
+function collectorArchetype(owned, isOwner) {
+  const n = owned.length;
+  const enough = (known) => known > 0 && known >= n / 3;
+
+  const comp = owned.filter((y) => y.composition);
+  const metal = comp.filter((y) => y.composition === 'BI' || y.composition === 'TRI').length;
+  if (enough(comp.length) && metal > comp.length / 2) {
+    return { title: 'Bimetal Maximalist', subtitle: `${pctOf(metal, comp.length)}% bi-material or tri-material. Rim weight is a way of life.`, badgeIcon: 'layers' };
+  }
+  const shaped = owned.filter((y) => y.shape);
+  const [top, next] = tallyTop(shaped, 'shape', 2);
+  if (enough(shaped.length) && /^organic$/i.test(top.name.trim()) && (!next || top.count > next.count)) {
+    return { title: 'Organic Purist', subtitle: `Organic is the most common shape here, at ${pctOf(top.count, shaped.length)}%. Curves over corners.`, badgeIcon: 'leaf' };
+  }
+  const diameters = specValues(owned, 'diameter_mm');
+  if (enough(diameters.length) && meanOf(diameters) < 53) {
+    return { title: 'Pocket & Undersized', subtitle: `The average throw is just ${meanOf(diameters).toFixed(1)} mm across. Small yoyo, big tricks.`, badgeIcon: 'shrink' };
+  }
+  const widths = specValues(owned, 'width_mm');
+  if (enough(widths.length) && meanOf(widths) >= 46) {
+    return { title: 'Wide-Body Shredder', subtitle: `The average throw is ${meanOf(widths).toFixed(1)} mm wide. Hard to miss the string.`, badgeIcon: 'width' };
+  }
+  const [brand] = tallyTop(owned, 'brand', 1);
+  if (brand && brand.count > 1 && brand.count / n > 0.4) {
+    return { title: 'Brand Loyalist', subtitle: `${pctOf(brand.count, n)}% of the collection is ${brand.name}. They know what they like.`, badgeIcon: 'heart' };
+  }
+  const discounts = isOwner ? owned.map((y) => y.percent_off).filter((v) => v != null) : [];
+  if (enough(discounts.length) && meanOf(discounts) >= 20) {
+    return { title: 'Deal Sniper', subtitle: `${Math.round(meanOf(discounts))}% off retail on average. Patience pays.`, badgeIcon: 'tag' };
+  }
+  return { title: 'Balanced Connoisseur', subtitle: 'A little of everything, and no single style in charge.', badgeIcon: 'scale' };
+}
+function archetypeHTML(owned, isOwner) {
+  if (!owned.length) return '';
+  const a = collectorArchetype(owned, isOwner);
+  return `<section class="archetype" aria-label="Throw archetype"><span class="archetype-badge">${SVG[a.badgeIcon]}</span>
+      <div><div class="yotd-eyebrow">${isOwner ? 'Your throw archetype' : 'Throw archetype'}</div>
+      <h3 class="archetype-title">${esc(a.title)}</h3><p class="archetype-sub">${esc(a.subtitle)}</p></div></section>`;
+}
+
+const ROULETTE_MOODS = [
+  { key: 'any', label: 'Surprise me', none: 'Nothing in hand to pick from yet.' },
+  { key: 'light', label: 'Light & floaty', none: 'Add some weights first, then spin for a light one.' },
+  { key: 'heavy', label: 'Heavy hitter', none: 'Add some weights first, then spin for a heavy one.' },
+  { key: 'fav', label: 'Favorites', none: 'No favorites in hand yet. Star a few, then spin.' },
+];
+const ROULETTE_PROMPTS = [
+  'Give this one 10 minutes today.', 'Fresh string, then see what happens.',
+  'Land your favorite trick on this one.', 'Take it along today.', 'Try something new with it.',
+];
+// The yoyos a mood can land on. Light and heavy are relative: the lightest or
+// heaviest third of what's in hand (plus ties), so they suit any collection.
+function roulettePool(owned, mood) {
+  const pool = owned.filter((y) => y.in_hand === undefined || y.in_hand); // visitors aren't told in_hand
+  if (mood === 'fav') return pool.filter((y) => y.favorite);
+  if (mood !== 'light' && mood !== 'heavy') return pool;
+  const dir = mood === 'light' ? 1 : -1;
+  const weighed = pool.filter((y) => y.weight_g > 0).sort((a, b) => dir * (a.weight_g - b.weight_g));
+  if (!weighed.length) return [];
+  const cut = weighed[Math.ceil(weighed.length / 3) - 1].weight_g;
+  return weighed.filter((y) => dir * (y.weight_g - cut) <= 0);
+}
+// A random match, or null. Skips `lastId` when there's anything else to land on.
+function pickRouletteYoyo(owned, mood, lastId = null, rand = Math.random) {
+  const pool = roulettePool(owned, mood);
+  const fresh = pool.filter((y) => y.id !== lastId);
+  const from = fresh.length ? fresh : pool;
+  return from.length ? from[Math.floor(rand() * from.length)] : null;
+}
+// Kept outside the view so a re-render (a save, a sync) doesn't lose the result.
+const roulette = { mood: 'any', id: null, prompt: '' };
+function rouletteFaceHTML(y) {
+  return `${thumbHTML(y, 'roulette-thumb')}<span class="roulette-name">${esc(y.brand)} ${esc(y.model)}</span>`;
+}
+function rouletteHTML(owned) {
+  const landed = owned.find((y) => y.id === roulette.id);
+  return `<section class="roulette" id="roulette" aria-label="Throw Roulette">
+      <div class="yotd-eyebrow">${SVG.shuffle}<span>Throw Roulette</span></div>
+      <div class="roulette-moods" role="group" aria-label="Mood">${ROULETTE_MOODS.map((m) =>
+        `<button type="button" class="filter-chip${m.key === roulette.mood ? ' active' : ''}" data-mood="${m.key}" aria-pressed="${m.key === roulette.mood}">${esc(m.label)}</button>`).join('')}</div>
+      <div class="roulette-face">${landed ? rouletteFaceHTML(landed) : '<span class="roulette-thumb"></span><span class="roulette-name">What should I throw?</span>'}</div>
+      <p class="roulette-prompt" aria-live="polite">${landed ? esc(roulette.prompt) : 'Choose a mood and spin.'}</p>
+      <div class="roulette-actions">
+        <button type="button" class="btn btn-primary btn-sm" data-spin>${landed ? 'Spin again' : 'Pick a throw for me'}</button>
+        <button type="button" class="btn btn-ghost btn-sm${landed ? '' : ' hidden'}" data-open>See details</button>
+      </div>
+    </section>`;
+}
+function wireRoulette(wrap) {
+  const box = wrap.querySelector('#roulette');
+  if (!box) return;
+  const face = box.querySelector('.roulette-face');
+  const prompt = box.querySelector('.roulette-prompt');
+  const spin = box.querySelector('[data-spin]');
+  const open = box.querySelector('[data-open]');
+  box.querySelectorAll('[data-mood]').forEach((b) => b.addEventListener('click', () => {
+    roulette.mood = b.dataset.mood;
+    box.querySelectorAll('[data-mood]').forEach((o) => {
+      o.classList.toggle('active', o === b);
+      o.setAttribute('aria-pressed', String(o === b));
+    });
+  }));
+  open.addEventListener('click', () => { if (roulette.id != null) openDetail(roulette.id); });
+  spin.addEventListener('click', () => {
+    if (box.classList.contains('spinning')) return;
+    const owned = ownedYoyos();
+    const mood = ROULETTE_MOODS.find((m) => m.key === roulette.mood);
+    const y = pickRouletteYoyo(owned, mood.key, roulette.id);
+    if (!y) { prompt.textContent = mood.none; return; }
+    const land = () => {
+      if (!box.isConnected) return; // the view was re-rendered or left mid-spin
+      box.classList.remove('spinning');
+      roulette.id = y.id;
+      roulette.prompt = `${`${y.brand} ${y.model}`.trim()}: ${ROULETTE_PROMPTS[Math.floor(Math.random() * ROULETTE_PROMPTS.length)]}`;
+      face.innerHTML = rouletteFaceHTML(y);
+      prompt.textContent = roulette.prompt;
+      spin.textContent = 'Spin again';
+      open.classList.remove('hidden');
+    };
+    const pool = roulettePool(owned, mood.key);
+    if (prefersReducedMotion() || pool.length < 2) { land(); return; }
+    box.classList.add('spinning');
+    open.classList.add('hidden');
+    prompt.textContent = 'Spinning…';
+    // Flick through a few candidates, each a little slower than the last.
+    const STEPS = 9;
+    let i = 0;
+    const tick = () => {
+      if (!box.isConnected) return;
+      if (i === STEPS) { land(); return; }
+      face.innerHTML = rouletteFaceHTML(pool[Math.floor(Math.random() * pool.length)]);
+      i += 1;
+      setTimeout(tick, 50 + i * 16);
+    };
+    tick();
+  });
+}
+
+const QUARTER_G = 5.67;         // US quarter
+const BOWLING_BALL_G = 3629;    // an 8 lb ball
+// Heights to measure the stack against, shortest first.
+const LANDMARKS = [
+  { m: 0.38, name: 'a bowling pin' },
+  { m: 2.03, name: 'a standard door' },
+  { m: 3.05, name: 'a regulation basketball hoop' },
+  { m: 4.38, name: 'a London double-decker bus' },
+  { m: 5.5, name: 'a tall giraffe' },
+  { m: 13.7, name: 'a Hollywood Sign letter' },
+];
+const plural = (n, one, many = `${one}s`) => `${Number(n).toLocaleString()} ${n === 1 ? one : many}`;
+// Aggregate specs as everyday comparisons. Each tile is left out when there's
+// nothing to add up, and says how many yoyos it covers when some have no value.
+function collectionTriviaHTML(owned) {
+  const sum = (key) => specValues(owned, key).reduce((a, b) => a + b, 0);
+  const coverage = (key) => {
+    const known = specValues(owned, key).length;
+    return known < owned.length ? ` Counting the ${known} of ${owned.length} with a ${key === 'weight_g' ? 'weight' : 'diameter'}.` : '';
+  };
+  const tiles = [];
+  const grams = sum('weight_g');
+  if (grams) {
+    const quarters = plural(Math.round(grams / QUARTER_G), 'US quarter');
+    const balls = (grams / BOWLING_BALL_G).toFixed(1);
+    tiles.push({
+      label: 'Total weight', value: grams >= 1000 ? `${(grams / 1000).toFixed(2)} kg` : `${Math.round(grams)} g`,
+      text: (grams >= BOWLING_BALL_G ? `About as heavy as ${balls} eight-pound bowling balls, or ${quarters}.` : `About as heavy as ${quarters}.`) + coverage('weight_g'),
+    });
+  }
+  const metres = sum('diameter_mm') / 1000;
+  if (metres) {
+    const beaten = LANDMARKS.filter((l) => metres > l.m).pop();
+    tiles.push({
+      label: 'Stacked edge to edge', value: metres >= 1 ? `${metres.toFixed(2)} m` : `${Math.round(metres * 100)} cm`,
+      text: (beaten ? `Taller than ${beaten.name} (${beaten.m} m).` : `Not yet as tall as ${LANDMARKS[0].name} (${LANDMARKS[0].m} m).`) + coverage('diameter_mm'),
+    });
+  }
+  // body_material lists several at once ("6061 AL, SS"), so count each one.
+  const distinct = (key) => new Set(owned.flatMap((y) => String(y[key] || '').split(key === 'body_material' ? /[,/+&]/ : /$^/))
+    .map((s) => s.trim().toLowerCase()).filter(Boolean)).size;
+  const brands = distinct('brand'), finishes = distinct('finish'), materials = distinct('body_material');
+  const rest = [finishes && plural(finishes, 'finish', 'finishes'), materials && plural(materials, 'material')].filter(Boolean);
+  if (brands) {
+    tiles.push({
+      label: 'On the shelf', value: plural(brands, 'brand'),
+      text: rest.length ? `In ${rest.join(' and ')}, all ready to spin.` : 'All ready to spin.',
+    });
+  }
+  return tiles.length ? insightCard('The collection in real life', `<div class="trivia">${tiles.map((t) =>
+    `<div class="trivia-tile"><div class="trivia-label">${esc(t.label)}</div><div class="trivia-value">${esc(t.value)}</div><div class="trivia-text">${esc(t.text)}</div></div>`).join('')}</div>`) : '';
+}
+
+// Badges as { name, icon, have, need, hint }; earned once have >= need. The size
+// badges are a ladder, so only the next rung up is listed as still locked.
+function collectorMilestones(owned, isOwner) {
+  const count = (fn) => owned.filter(fn).length;
+  const ladder = [['First Throw', 1], ["Baker's Dozen", 13], ['Quarter Century', 25], ['Half Century', 50], ['Century Club', 100]]
+    .map(([name, need]) => ({ name, icon: 'award', have: owned.length, need, hint: need === 1 ? 'Own a yoyo' : `Own ${need} yoyos` }));
+  const nextRung = ladder.findIndex((b) => b.have < b.need);
+  const list = nextRung < 0 ? ladder : ladder.slice(0, nextRung + 1);
+  list.push(
+    { name: 'Tri-Metal Club', icon: 'layers', have: count((y) => y.composition === 'TRI'), need: 1, hint: 'Own a tri-material yoyo' },
+    { name: 'Mono-Metal Loyalist', icon: 'heart', have: count((y) => y.composition === 'MN'), need: 10, hint: 'Own 10 mono-material yoyos' },
+    { name: 'Globe Trotter', icon: 'globe', have: new Set(owned.map((y) => y.brand).filter(Boolean)).size, need: 5, hint: 'Own 5 different brands' },
+    { name: 'Shutterbug', icon: 'camera', have: owned.reduce((a, y) => a + (y.photos || []).length, 0), need: 25, hint: 'Add 25 photos' },
+  );
+  if (isOwner) list.push({ name: 'Bargain Hunter', icon: 'tag', have: count((y) => y.percent_off >= 25), need: 1, hint: 'Buy a yoyo at 25% off or better' });
+  return list;
+}
+function milestonesHTML(owned, isOwner) {
+  const all = collectorMilestones(owned, isOwner).map((b) => ({ ...b, earned: b.have >= b.need }));
+  const sorted = [...all.filter((b) => b.earned), ...all.filter((b) => !b.earned)];
+  return insightCard('Collector milestones', `<ul class="milestones">${sorted.map((b) =>
+    `<li class="milestone${b.earned ? ' earned' : ''}" title="${esc(b.hint)}"><span class="milestone-icon">${SVG[b.icon]}</span>` +
+    `<span class="milestone-name">${esc(b.name)}</span>` +
+    `<span class="milestone-state">${b.earned ? 'Earned' : `${b.have} / ${b.need}`}</span></li>`).join('')}</ul>`);
+}
+
+// ---- Insights: geometry map (weight against diameter or width) ----
+// Composition colours, shared with the Composition donut. The map also gives
+// each one its own marker shape, because two of the greens sit close together.
+const COMP_STYLE = {
+  BI: { name: 'Bi-material', color: 'var(--accent)', mark: '<circle r="5.5"/>' },
+  MN: { name: 'Mono-material', color: 'var(--gold)', mark: '<rect x="-5" y="-5" width="10" height="10" rx="1.5"/>' },
+  TRI: { name: 'Tri-material', color: 'var(--green)', mark: '<path d="M0-6.5 6.2 5h-12.4z"/>' },
+  Other: { name: 'Other', color: 'var(--muted)', mark: '<path d="M0-6.5 6.5 0 0 6.5-6.5 0z"/>' },
+};
+const compKey = (y) => (['BI', 'MN', 'TRI'].includes(y.composition) ? y.composition : 'Other');
+const GEO_AXES = { diameter_mm: 'Diameter', width_mm: 'Width' };
+let geoAxis = 'diameter_mm';
+
+// Round tick values covering lo..hi, about `want` of them.
+function niceTicks(lo, hi, want) {
+  const step = [0.5, 1, 2, 5, 10, 20, 50, 100, 200].find((s) => (hi - lo) / s <= want) || 500;
+  const out = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) out.push(v);
+  return out;
+}
+function geometryMapHTML(owned, axis = geoAxis, narrow = false) {
+  const plotted = (key) => owned.filter((y) => y.weight_g > 0 && y[key] > 0);
+  const axes = Object.keys(GEO_AXES).filter((k) => plotted(k).length > 1);
+  if (!axes.length) return '';
+  const key = axes.includes(axis) ? axis : axes[0];
+  const pts = plotted(key).sort((a, b) => a[key] - b[key] || a.weight_g - b.weight_g);
+
+  const W = narrow ? 360 : 720, H = narrow ? 300 : 360;
+  const box = { l: 40, r: W - 14, t: 22, b: H - 40 };
+  const avgX = meanOf(specValues(owned, key)), avgY = meanOf(specValues(owned, 'weight_g'));
+  const range = (vals) => {
+    const lo = Math.min(...vals), hi = Math.max(...vals), pad = Math.max((hi - lo) * 0.08, 0.5);
+    return [lo - pad, hi + pad];
+  };
+  const [x0, x1] = range([...pts.map((y) => y[key]), avgX]);
+  const [y0, y1] = range([...pts.map((y) => y.weight_g), avgY]);
+  const sx = (v) => box.l + ((v - x0) / (x1 - x0)) * (box.r - box.l);
+  const sy = (v) => box.b - ((v - y0) / (y1 - y0)) * (box.b - box.t);
+  const f = (n) => n.toFixed(1);
+
+  const grid = niceTicks(y0, y1, 6).map((v) =>
+    `<line class="scatter-grid" x1="${box.l}" x2="${box.r}" y1="${f(sy(v))}" y2="${f(sy(v))}"/><text class="scatter-tick" x="${box.l - 7}" y="${f(sy(v) + 3.5)}" text-anchor="end">${v}</text>`).join('') +
+    niceTicks(x0, x1, narrow ? 6 : 10).map((v) =>
+      `<text class="scatter-tick" x="${f(sx(v))}" y="${box.b + 16}" text-anchor="middle">${v}</text>`).join('');
+  const ax = sx(avgX), ay = sy(avgY);
+  const nearRight = ax > box.r - 80;
+  const cross = `<line class="scatter-avg" x1="${f(ax)}" x2="${f(ax)}" y1="${box.t}" y2="${box.b}"/><line class="scatter-avg" x1="${box.l}" x2="${box.r}" y1="${f(ay)}" y2="${f(ay)}"/>` +
+    `<text class="scatter-avg-label" x="${f(ax + (nearRight ? -5 : 5))}" y="${box.t - 7}" text-anchor="${nearRight ? 'end' : 'start'}">avg ${avgX.toFixed(1)} mm</text>` +
+    `<text class="scatter-avg-label" x="${box.r}" y="${f(ay - 5)}" text-anchor="end">avg ${avgY.toFixed(1)} g</text>`;
+
+  // Yoyos with the same measurements fan out around the spot, so each can be reached.
+  const stacked = {};
+  const marks = pts.map((y, i) => {
+    const c = COMP_STYLE[compKey(y)];
+    const spot = `${y[key]}|${y.weight_g}`;
+    const k = stacked[spot] = (stacked[spot] ?? -1) + 1;
+    const px = sx(y[key]) + 10 * Math.sqrt(k) * Math.cos(k * 2.4), py = sy(y.weight_g) + 10 * Math.sqrt(k) * Math.sin(k * 2.4);
+    const name = `${y.brand} ${y.model}`.trim();
+    const meta = [`${trimNum(y.weight_g)} g`, `${trimNum(y[key])} mm`, y.color].filter(Boolean).join(' · ');
+    return `<g class="scatter-pt" transform="translate(${f(px)} ${f(py)})" fill="${c.color}" data-id="${y.id}" data-x="${f(px)}" data-y="${f(py)}" data-name="${esc(name)}" data-meta="${esc(meta)}" ` +
+      `role="button" tabindex="${i ? -1 : 0}" aria-label="${esc(`${name}, ${meta}, ${c.name}`)}">${c.mark}</g>`;
+  }).join('');
+  const legend = Object.keys(COMP_STYLE).filter((k) => pts.some((y) => compKey(y) === k)).map((k) =>
+    `<span class="scatter-key"><svg viewBox="-8 -8 16 16" fill="${COMP_STYLE[k].color}" aria-hidden="true">${COMP_STYLE[k].mark}</svg>${COMP_STYLE[k].name}</span>`).join('');
+  const seg = axes.length > 1 ? `<div class="seg" role="group" aria-label="Compare weight with">${axes.map((k) =>
+    `<button type="button" class="seg-btn${k === key ? ' active' : ''}" data-geo="${k}" aria-pressed="${k === key}">${GEO_AXES[k]}</button>`).join('')}</div>` : '';
+  const left = owned.length - pts.length;
+  return `<div class="insight-card" id="geoMap"><div class="scatter-head"><h3>Geometry sweet spot</h3>${seg}</div>
+      <div class="scatter-plot"><svg class="scatter-svg" viewBox="0 0 ${W} ${H}" role="group" aria-label="Weight against ${GEO_AXES[key].toLowerCase()} for ${pts.length} yoyos. Use the arrow keys to move between them.">
+        ${grid}<text class="scatter-axis" x="${box.l - 7}" y="${box.t - 7}" text-anchor="end">g</text>
+        <text class="scatter-axis" x="${(box.l + box.r) / 2}" y="${H - 6}" text-anchor="middle">${GEO_AXES[key]} (mm)</text>
+        ${cross}${marks}</svg><div class="scatter-tip hidden" aria-hidden="true"><strong></strong><span></span></div></div>
+      <div class="scatter-foot">${legend}${left ? `<span class="scatter-left">${left} not shown, missing ${left === 1 ? 'a measurement' : 'measurements'}</span>` : ''}</div></div>`;
+}
+function wireGeometryMap(wrap) {
+  const card = wrap.querySelector('#geoMap');
+  if (!card) return;
+  const svg = card.querySelector('.scatter-svg');
+  const tip = card.querySelector('.scatter-tip');
+  const pts = [...card.querySelectorAll('.scatter-pt')];
+  const { width: W, height: H } = svg.viewBox.baseVal;
+  let hot = null;
+  const show = (p) => {
+    if (p === hot) return;
+    hot?.classList.remove('hot');
+    hot = p;
+    tip.classList.toggle('hidden', !p);
+    svg.classList.toggle('on-point', !!p);
+    if (!p) return;
+    p.classList.add('hot');
+    tip.firstChild.textContent = p.dataset.name;
+    tip.lastChild.textContent = p.dataset.meta;
+    const x = p.dataset.x / W, y = p.dataset.y / H;
+    tip.style.left = `${x * 100}%`;
+    tip.style.top = `${y * 100}%`;
+    tip.style.transform = `translate(${-Math.round(x * 100)}%, ${y < 0.3 ? '14px' : 'calc(-100% - 12px)'})`;
+  };
+  // The closest marker within reach, so small or crowded ones are easy to hit.
+  const nearest = (e) => {
+    const r = svg.getBoundingClientRect();
+    let best = null, bestD = 22;
+    for (const p of pts) {
+      const d = Math.hypot((p.dataset.x / W) * r.width - (e.clientX - r.left), (p.dataset.y / H) * r.height - (e.clientY - r.top));
+      if (d < bestD) { best = p; bestD = d; }
+    }
+    return best;
+  };
+  const list = pts.map((p) => Number(p.dataset.id));
+  const open = (p) => openDetail(Number(p.dataset.id), list);
+  svg.addEventListener('pointermove', (e) => show(nearest(e)));
+  svg.addEventListener('pointerleave', () => show(null));
+  svg.addEventListener('click', (e) => { const p = nearest(e); if (p) open(p); });
+  // One tab stop for the whole map; arrow keys step through it left to right.
+  pts.forEach((p, i) => {
+    p.addEventListener('focus', () => show(p));
+    p.addEventListener('blur', () => show(null));
+    p.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(p); return; }
+      const step = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
+      const to = step && pts[i + step];
+      if (!step) return;
+      e.preventDefault();
+      if (!to) return;
+      p.setAttribute('tabindex', '-1');
+      to.setAttribute('tabindex', '0');
+      to.focus();
+    });
+  });
+  card.querySelectorAll('[data-geo]').forEach((b) => b.addEventListener('click', () => {
+    geoAxis = b.dataset.geo;
+    card.outerHTML = geometryMapHTML(ownedYoyos(), geoAxis, narrowScreen());
+    wireGeometryMap(wrap);
+    wrap.querySelector(`[data-geo="${geoAxis}"]`)?.focus();
+  }));
+}
+const narrowScreen = () => window.matchMedia('(max-width: 620px)').matches;
+
+// ---- Insights: money and acquisitions (owner only) ----
+// What a yoyo is worth now: market value, else retail, else what it cost.
+const estValueOf = (y) => y.market_value ?? y.retail ?? y.paid ?? null;
+// `gain` covers only yoyos with a price paid. One without would otherwise count
+// its whole value as profit (the same rule as savingsOf).
+function portfolioTotals(owned, totalPaid, recovered) {
+  const sum = (list, fn) => list.reduce((a, y) => a + fn(y), 0);
+  const priced = owned.filter((y) => y.paid != null);
+  const discounts = owned.map((y) => y.percent_off).filter((v) => v != null);
+  return {
+    value: sum(owned, (y) => estValueOf(y) ?? 0),
+    gain: priced.length ? sum(priced, (y) => estValueOf(y) - y.paid) : null,
+    net: totalPaid - recovered,
+    avgPaid: priced.length ? sum(priced, (y) => y.paid) / priced.length : null,
+    saved: discounts.length ? savingsOf(owned).saved : null,
+    avgDiscount: meanOf(discounts),
+  };
+}
+function portfolioHTML(owned, soldYoyos, totalPaid, recovered) {
+  if (![...owned, ...soldYoyos].some((y) => estValueOf(y) != null)) return '';
+  const t = portfolioTotals(owned, totalPaid, recovered);
+  const signed = (n) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${money0(Math.abs(n))}`;
+  const tone = (n) => (n > 0 ? 'green' : n < 0 ? 'red' : '');
+  const cards = [
+    metricCard(money0(t.value), 'Est. portfolio value', 'accent'),
+    t.gain == null ? '' : metricCard(signed(t.gain), 'Value vs. paid', tone(t.gain)),
+    metricCard(t.net < 0 ? signed(t.net) : money0(t.net), 'Net hobby spend'),
+    t.avgPaid == null ? '' : metricCard(money0(t.avgPaid), 'Avg paid / throw'),
+    t.saved == null ? '' : metricCard(signed(t.saved), 'Saved vs. retail', tone(t.saved)),
+    t.avgDiscount == null ? '' : metricCard(`${t.avgDiscount < 0 ? '−' : ''}${Math.abs(t.avgDiscount).toFixed(1)}%`, 'Avg discount'),
+  ].join('');
+  const unpaid = owned.filter((y) => y.paid == null && estValueOf(y) != null).length;
+  const notes = ['Value uses market value when set, then retail, then price paid.'];
+  if (unpaid) notes.push(`Value vs. paid leaves out ${plural(unpaid, 'yoyo')} with no price paid.`);
+  if (soldYoyos.length) notes.push(`Net spend is after ${money0(recovered)} back from ${plural(soldYoyos.length, 'sale')}.`);
+  return insightCard('Portfolio & net spend', `<div class="metrics-grid">${cards}</div><p class="insight-foot">${esc(notes.join(' '))}</p>`);
+}
+// Yoyos still owned, by the year they were bought. Empty years in between stay
+// in, so gaps show as gaps.
+function acquisitionYears(owned) {
+  const tally = {};
+  for (const y of owned) {
+    const year = (String(y.purchase_date || '').match(/\b(?:19|20)\d{2}\b/) || [])[0];
+    if (year) tally[year] = (tally[year] || 0) + 1;
+  }
+  const years = Object.keys(tally).map(Number);
+  const out = [];
+  for (let y = Math.min(...years); y <= Math.max(...years); y++) out.push({ label: String(y), count: tally[y] || 0 });
+  return out;
+}
+function acquisitionHTML(owned) {
+  const years = acquisitionYears(owned);
+  if (!years.length) return '';
+  const undated = owned.length - years.reduce((a, b) => a + b.count, 0);
+  return insightCard('Acquisitions by year', histogramSVG(years, 'var(--accent)') +
+    (undated ? `<p class="insight-foot">${plural(undated, 'yoyo')} with no purchase date ${undated === 1 ? 'is' : 'are'} not counted.</p>` : ''));
+}
+
+// Renders the Insights view: the playful sections, headline metrics, the
+// geometry map, standout yoyos and the charts. Financial metrics (portfolio,
+// spend, savings, best deal, acquisitions) are always owner-only, whatever
+// publicInsights says.
 function renderInsights() {
   const wrap = $('#viewInsights');
   if (!yoyos.length) { wrap.innerHTML = '<div class="insight-note">Add some yoyos to see insights.</div>'; return; }
@@ -3161,14 +3601,8 @@ function renderInsights() {
   const inHand = owned.filter((y) => y.in_hand).length;
   const totalRetail = owned.reduce((a, y) => a + (y.retail || 0), 0);
   const totalPaid = yoyos.reduce((a, y) => a + (y.paid || 0), 0);
-  const saved = owned.reduce((a, y) => (y.retail != null && y.paid != null) ? a + (y.retail - y.paid) : a, 0);
-  const discounts = owned.map((y) => y.percent_off).filter((v) => v != null);
-  const avgDiscount = discounts.length ? discounts.reduce((a, b) => a + b, 0) / discounts.length : null;
-  const paids = owned.map((y) => y.paid).filter((v) => v != null);
-  const avgPaid = paids.length ? paids.reduce((a, b) => a + b, 0) / paids.length : null;
   const soldYoyos = yoyos.filter(isSold);
   const recovered = soldYoyos.reduce((a, y) => a + recoveredAmount(y), 0);
-  const netSpent = totalPaid - recovered;
   const nets = soldYoyos.map(saleNet).filter((v) => v != null);
   const totalNet = nets.length ? nets.reduce((a, b) => a + b, 0) : null;
 
@@ -3191,35 +3625,66 @@ function renderInsights() {
   if (admin) { const y = maxBy(owned.filter((x) => (x.percent_off || 0) > 0), 'percent_off'); if (y) standouts.push({ icon: SVG.tag, label: 'Best deal', y, value: `${y.percent_off}% off` }); }
   { const y = maxBy(owned, 'weight_g'); if (y) standouts.push({ icon: SVG.scale, label: 'Heaviest', y, value: `${trimNum(y.weight_g)} g` }); }
   { const y = minBy(owned, 'weight_g'); if (y) standouts.push({ icon: SVG.feather, label: 'Lightest', y, value: `${trimNum(y.weight_g)} g` }); }
+  { const y = maxBy(owned, 'width_mm'); if (y) standouts.push({ icon: SVG.width, label: 'Widest', y, value: `${trimNum(y.width_mm)} mm` }); }
+  { const y = maxBy(owned, 'diameter_mm'); if (y) standouts.push({ icon: SVG.diameter, label: 'Largest diameter', y, value: `${trimNum(y.diameter_mm)} mm` }); }
+  {
+    const shots = (y) => (y.photos || []).length;
+    const y = owned.reduce((best, x) => (shots(x) > (best ? shots(best) : 1) ? x : best), null); // one photo isn't a standout
+    if (y) standouts.push({ icon: SVG.camera, label: 'Most photographed', y, value: `${shots(y)} photos` });
+  }
   const standoutsHTML = standouts.length ? insightCard('Standouts',
     `<div class="standouts">${standouts.map((s) =>
-      `<div class="standout-row" data-arr="${s.y.id}"><span class="standout-icon">${s.icon}</span>${thumbHTML(s.y, 'standout-thumb')}` +
+      `<div class="standout-row" data-arr="${s.y.id}" role="button" tabindex="0"><span class="standout-icon">${s.icon}</span>${thumbHTML(s.y, 'standout-thumb')}` +
       `<div class="standout-main"><div class="standout-label">${esc(s.label)}</div><div class="standout-name">${esc(s.y.brand)} ${esc(s.y.model)}</div></div>` +
       `<span class="standout-value">${esc(s.value)}</span></div>`).join('')}</div>`) : '';
 
-  const brandRows = tallyTop(owned.filter((y) => y.brand), 'brand', 8).map((t) => ({ name: t.name, value: t.count, display: String(t.count) }));
+  const brandRows = tallyTop(owned.filter((y) => y.brand), 'brand', 8).map((t) => ({ name: t.name, value: t.count, display: String(t.count), filt: `brands:${t.name}` }));
   const brandChart = insightCard('Top brands', barChart(brandRows, 'var(--accent)'));
   let spendChart = '';
   if (admin) {
-    const spend = spendByBrand(6).map((t) => ({ name: t.name, value: t.amount, display: money0(t.amount) }));
+    const spend = spendByBrand(6).map((t) => ({ name: t.name, value: t.amount, display: money0(t.amount), filt: `brands:${t.name}` }));
     spendChart = insightCard('Spend by brand', barChart(spend, 'var(--green)'));
   }
   // Composition as a donut (categorical breakdown reads better as a ring than
   // bars) and the collection's price-band shape as a distribution histogram —
   // the two most telling "at a glance" views. Colours ride design tokens so
   // both design languages theme them.
-  const COMP_COLORS = ['var(--accent)', 'var(--gold)', 'var(--green)', 'var(--muted)'];
-  const compData = compositionTally().map((t, i) => ({
-    name: t.name, value: t.count, display: String(t.count), color: COMP_COLORS[i % COMP_COLORS.length],
-  }));
+  const compData = compositionTally().map((t) => ({ name: t.name, value: t.count, display: String(t.count), color: t.color }));
   const compCard = compData.length ? insightCard('Composition', donutSVG(compData)) : '';
   const priceCard = admin && owned.some((y) => y.retail != null || y.paid != null)
     ? insightCard('By price', histogramSVG(priceBuckets(owned), 'var(--accent)')) : '';
   const chartGrid = (compCard || priceCard) ? `<div class="chart-grid">${compCard}${priceCard}</div>` : '';
 
+  const tallyCard = (title, key) => insightCard(title, barChart(
+    tallyTop(owned, key, 8).map((t) => ({ name: t.name, value: t.count, display: String(t.count) })), 'var(--accent)'));
+  const shapeCard = tallyCard('By shape', 'shape');
+  const bearingCard = tallyCard('By bearing', 'bearing_size');
+  const specGrid = (shapeCard || bearingCard) ? `<div class="chart-grid">${shapeCard}${bearingCard}</div>` : '';
+
   const note = !admin ? `<div class="insight-note">${SVG.lock}<span>Log in to see value, savings, and spending insights.</span></div>` : '';
-  wrap.innerHTML = `${yotdHTML(owned)}<div class="metric-dials">${metrics}</div>${note}${avgSpecsHTML(owned)}${standoutsHTML}${chartGrid}${brandChart}${spendChart}`;
-  wrap.querySelectorAll('[data-arr]').forEach((el) => el.addEventListener('click', () => openDetail(Number(el.dataset.arr))));
+  // The playful sections are the owner's own unless they chose to share them.
+  const fun = admin || publicInsights;
+  const yotd = yotdHTML(owned);
+  wrap.innerHTML = [
+    fun ? archetypeHTML(owned, admin) : '',
+    fun && owned.length ? `<div class="insight-duo">${yotd}${rouletteHTML(owned)}</div>` : yotd,
+    `<div class="metric-dials">${metrics}</div>`,
+    note,
+    admin ? portfolioHTML(owned, soldYoyos, totalPaid, recovered) : '',
+    fun ? collectionTriviaHTML(owned) + milestonesHTML(owned, admin) : '',
+    geometryMapHTML(owned, geoAxis, narrowScreen()),
+    avgSpecsHTML(owned), standoutsHTML, chartGrid, specGrid,
+    admin ? acquisitionHTML(owned) : '',
+    brandChart, spendChart,
+  ].join('');
+  const onActivate = (el, fn) => {
+    el.addEventListener('click', fn);
+    el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(); } });
+  };
+  wrap.querySelectorAll('[data-arr]').forEach((el) => onActivate(el, () => openDetail(Number(el.dataset.arr))));
+  wrap.querySelectorAll('[data-filt]').forEach((el) => onActivate(el, () => applyQuickFilter(el.dataset.filt)));
+  wireRoulette(wrap);
+  wireGeometryMap(wrap);
 }
 
 // ---- Detail (read-only) modal ----
@@ -4935,6 +5400,8 @@ async function loadConfig() {
   // there would be no way back.
   const ro = $('#readOnlyAdmin');
   if (ro) ro.classList.toggle('hidden', !isOwnerState);
+  const pub = $('#publicInsightsAdmin');
+  if (pub) pub.classList.toggle('hidden', !isOwnerState);
   const sess = $('#sessionsAdmin');
   if (sess) sess.classList.toggle('hidden', !c.loggedIn);
   const roBox = $('#readOnlyToggle');
@@ -5136,6 +5603,8 @@ $('#settingsBtn').addEventListener('click', () => {
   renderFieldList();
   resetAddFieldForm();
   noteOpener();
+  $('#publicInsightsToggle').checked = publicInsights;
+  $('#publicInsightsToggle').disabled = !canEditState; // read-only mode refuses the save
   $('#settingsModal').classList.remove('hidden');
   focusSheet('#settingsModal');
 });
@@ -5167,6 +5636,23 @@ if (readOnlyBox) {
     }
   });
 }
+
+// Shares the playful Insights sections with visitors. Off until the owner says so.
+$('#publicInsightsToggle').addEventListener('change', async (e) => {
+  const box = e.target, on = box.checked;
+  box.disabled = true;
+  try {
+    await api('/api/settings/public_insights', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value: on ? '1' : '' }),
+    });
+    publicInsights = on;
+    toast(on ? 'Visitors can now see your fun Insights sections.' : 'Your fun Insights sections are private again.', 'ok');
+  } catch (err) {
+    box.checked = !on;
+    toast(err.message || 'Could not change that setting.', 'error');
+  }
+  box.disabled = !canEditState;
+});
 
 // Check GitHub for a newer release. The app never updates itself (a container
 // can't safely restart into a new image) — on a hit we show the exact command

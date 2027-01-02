@@ -34,6 +34,20 @@ changes app behavior gets an entry — newest first.
   - CSV export and backup work when the site is embedded in another page.
   - Video links can be added to a new yoyo before its first save.
   - A CSV import says which columns it had no field for.
+- **Insights overhaul.**
+  - New playful sections: your throw archetype, Throw Roulette (a random pick
+    from what's in hand, by mood), the collection in real life, and collector
+    milestones. They are private to you. **Settings → Public Insights** shares
+    them with visitors; prices, spending and purchase dates never are.
+  - New geometry map: weight against diameter or width, with your averages
+    marked. Point at a yoyo for its specs, or select it to open it.
+  - New owner-only cards: portfolio value and net spend, and acquisitions by
+    year.
+  - Standouts add widest, largest diameter and most photographed, and work
+    from the keyboard. Shape and bearing get their own charts.
+  - Selecting a brand bar opens Collection filtered to that brand.
+  - Each composition keeps its own color in the donut, even when another is
+    missing from the collection.
 
 ## 2026-11-13
 - **Fixes from the Phase 1 review.**
