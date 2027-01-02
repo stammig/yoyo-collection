@@ -10,13 +10,17 @@ ENV NODE_ENV=production
 COPY package*.json ./
 RUN npm ci --omit=dev
 
-COPY . .
+COPY --chown=node:node . .
 
 # Keep the database and photos on a mounted volume so they survive rebuilds.
 ENV DB_PATH=/data/yoyos.db
 ENV UPLOAD_DIR=/data/uploads
-RUN mkdir -p /data/uploads
+RUN mkdir -p /data/uploads && chown -R node:node /data && chown node:node /app
 VOLUME ["/data"]
 
 EXPOSE 3000
+# The app runs as the unprivileged `node` user. The entrypoint starts as root
+# just long enough to give `node` a data volume an older image left owned by
+# root (a plain `USER node` would leave those installs unable to write).
+ENTRYPOINT ["./docker-entrypoint.sh"]
 CMD ["node", "server.js"]
