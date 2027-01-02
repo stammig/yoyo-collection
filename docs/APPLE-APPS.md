@@ -35,7 +35,9 @@ Built by `BackupExporter.swift` (`APPLE_SCHEMA` in `test/fixtures.js` copies it)
 - Photo filenames are `<PHOTO-UUID>.jpg`. Restore accepts photo names made of
   letters, digits, `.`, `-` and `_` with an image extension; anything else is
   dropped.
-- Tombstoned yoyos (`deleted_at` set) are included and stay hidden.
+- Tombstoned yoyos (`deleted_at` set) are included and stay hidden. They are
+  listed in the site's Recently deleted. A yoyo deleted on the site that the
+  app's database doesn't mention stays there, with its photos.
 - Dates are `yyyy-MM-dd HH:mm:ss` in UTC.
 - Zips are stored (not compressed), with correct CRC-32s and no Zip64. Restore
   now checks each entry's size and CRC-32.

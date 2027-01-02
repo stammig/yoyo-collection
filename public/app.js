@@ -41,7 +41,8 @@ let saleNotes = '';         // owner-editable shipping/sale notes shown on the F
 let currentView = 'collection'; // 'collection' | 'arrivals' | 'insights'
 
 // Lightweight toast notifications (replaces jarring alert() popups).
-function toast(message, kind = '', ttl = kind === 'error' ? 5200 : 3200) {
+// `action` ({ label, run }) adds a button, such as Undo.
+function toast(message, kind = '', ttl = kind === 'error' ? 5200 : 3200, action = null) {
   const wrap = document.getElementById('toastWrap');
   if (!wrap) { console.warn(message); return; }
   // Announce toasts to screen readers — they're the app's only feedback for
@@ -51,8 +52,19 @@ function toast(message, kind = '', ttl = kind === 'error' ? 5200 : 3200) {
   el.className = `toast ${kind}`;
   el.innerHTML = `<span class="toast-dot"></span><span></span>`;
   el.lastChild.textContent = message;
+  const leave = () => { el.classList.add('leaving'); setTimeout(() => el.remove(), 220); };
+  if (action) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'toast-action';
+    btn.textContent = action.label;
+    btn.addEventListener('click', () => { btn.disabled = true; leave(); action.run(); });
+    el.appendChild(btn);
+  }
   wrap.appendChild(el);
-  setTimeout(() => { el.classList.add('leaving'); setTimeout(() => el.remove(), 220); }, ttl);
+  // Don't take a button away from someone who is about to press it.
+  const expire = () => { if (action && el.matches(':hover, :focus-within')) setTimeout(expire, 1000); else leave(); };
+  setTimeout(expire, ttl);
 }
 
 // A toast that stays up until done() — for long operations that report progress.
@@ -107,6 +119,32 @@ function confirmDialog({ title = 'Are you sure?', message = '', confirmText = 'C
     card.querySelector('[data-act="ok"]').addEventListener('click', () => close(true));
     card.querySelector(focusCancel ? '[data-act="cancel"]' : '[data-act="ok"]').focus();
   });
+}
+
+// A dialog built on the fly: a title, a body element and a Close button. Escape
+// closes it unless another dialog (a confirm, say) is on top. Returns its card.
+function openDialog({ title, body, className = '', onClose = () => {} }) {
+  const opener = document.activeElement;
+  const overlay = document.createElement('div');
+  overlay.className = 'modal';
+  overlay.innerHTML = `<div class="modal-backdrop"></div><div class="modal-card ${className}" role="dialog" aria-modal="true" tabindex="-1">` +
+    '<div class="modal-head"><h2></h2><button type="button" class="icon-btn" aria-label="Close">✕</button></div></div>';
+  const card = overlay.querySelector('.modal-card');
+  card.setAttribute('aria-label', title);
+  card.querySelector('h2').textContent = title;
+  card.appendChild(body);
+  const onKey = (e) => {
+    if (e.key !== 'Escape' || lightboxOpen() || [...document.querySelectorAll('body > .modal')].pop() !== overlay) return;
+    e.stopPropagation();
+    close();
+  };
+  const close = () => { overlay.remove(); document.removeEventListener('keydown', onKey, true); focusIfVisible(opener); onClose(); };
+  document.addEventListener('keydown', onKey, true);
+  overlay.querySelector('.modal-backdrop').addEventListener('click', close);
+  card.querySelector('.icon-btn').addEventListener('click', close);
+  document.body.appendChild(overlay);
+  card.focus({ preventScroll: true });
+  return card;
 }
 
 // ---- Keyboard focus around sheets ----
@@ -1382,10 +1420,103 @@ async function toggleFavorite(id) {
 async function deleteYoyoQuick(id) {
   const y = yoyos.find((x) => x.id === id);
   if (!y) return;
-  if (!await confirmDialog({ title: `Delete ${y.brand} ${y.model}?`, message: 'This removes the yoyo and its photos. This can’t be undone.', confirmText: 'Delete', danger: true })) return;
-  try { await api(`/api/yoyos/${id}`, { method: 'DELETE' }); await loadAll(); }
-  catch (err) { toast(err.message, 'error'); }
+  if (!await confirmDelete([id])) return;
+  const r = await deleteYoyos([id]);
+  await loadAll();
+  deletedToast(r);
 }
+
+// ---- Deleting, undo and Recently deleted ----
+const countYoyos = (n) => `${n} yoyo${n === 1 ? '' : 's'}`;
+const yoyoName = (y) => `${y.brand || ''} ${y.model || ''}`.trim() || 'Untitled yoyo';
+function confirmDelete(ids) {
+  const one = ids.length === 1 && yoyos.find((y) => y.id === ids[0]);
+  return confirmDialog({
+    title: `Delete ${one ? yoyoName(one) : countYoyos(ids.length)}?`,
+    message: `You can restore ${ids.length === 1 ? 'it' : 'them'} later from Recently deleted, in the ••• menu.`,
+    confirmText: 'Delete', danger: true,
+  });
+}
+// Returns what happened, for deletedToast() once the lists are up to date.
+async function deleteYoyos(ids) {
+  const r = { done: [], failed: 0, error: '', name: ids.length === 1 ? yoyoName(yoyos.find((y) => y.id === ids[0]) || {}) : '' };
+  for (const id of ids) {
+    try { await api(`/api/yoyos/${id}`, { method: 'DELETE' }); r.done.push(id); }
+    catch (err) { r.failed++; r.error = err.message; }
+  }
+  return r;
+}
+function deletedToast({ done, failed, error, name }) {
+  if (!done.length) { toast(error, 'error'); return; }
+  toast(`Deleted ${name || countYoyos(done.length)}${failed ? `, ${failed} failed` : ''}.`, failed ? 'error' : 'ok', 10000,
+    { label: 'Undo', run: () => restoreYoyos(done) });
+}
+// An Undo still on screen is out of date once the trash itself has changed.
+function dropUndoToasts() { document.querySelectorAll('.toast').forEach((el) => { if (el.querySelector('.toast-action')) el.remove(); }); }
+async function restoreYoyos(ids) {
+  let ok = 0, error = '';
+  for (const id of ids) {
+    try { await api(`/api/yoyos/${id}/restore`, { method: 'POST' }); ok++; } catch (err) { error = err.message; }
+  }
+  try { await loadAll(); } catch (err) { error = err.message; }
+  toast(error ? `Restored ${ok} of ${ids.length}: ${error}` : `Restored ${countYoyos(ok)}.`, error ? 'error' : 'ok');
+}
+
+function trashRowHTML(y) {
+  const p = y.photos[0];
+  const when = new Date(`${y.deleted_at.replace(' ', 'T')}Z`);
+  const date = Number.isNaN(when.getTime()) ? '' : `Deleted ${when.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`;
+  const facts = [y.color, date, y.photos.length ? plural(y.photos.length, 'photo') : ''].filter(Boolean).join(' · ');
+  return `<li class="trash-row">
+      <span class="trash-thumb">${p ? `<img src="${esc(p.thumbUrl)}" alt="" loading="lazy" data-fallback-remove />` : ''}</span>
+      <span class="trash-main"><strong>${esc(yoyoName(y))}</strong><span class="hint">${esc(facts)}</span></span>
+      <button type="button" class="btn btn-sm" data-restore="${y.id}" aria-label="Restore ${esc(yoyoName(y))}">Restore</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-purge="${y.id}" aria-label="Delete ${esc(yoyoName(y))} forever">Delete forever</button>
+    </li>`;
+}
+async function openTrash() {
+  const body = document.createElement('div');
+  body.className = 'trash-body';
+  let items = [];
+  const refresh = async () => {
+    items = await api('/api/yoyos/trash');
+    body.innerHTML = items.length
+      ? `<div class="trash-head"><p class="hint">Deleted yoyos keep their details and photos here until you delete them forever.</p>
+          <button type="button" class="btn btn-danger btn-sm" data-empty>Empty</button></div>
+         <ul class="trash-list">${items.map(trashRowHTML).join('')}</ul>`
+      : '<p class="hint trash-none">Nothing here. Yoyos you delete wait here until you restore them or delete them forever.</p>';
+  };
+  try { await refresh(); } catch (err) { toast(err.message, 'error'); return; }
+  const card = openDialog({ title: 'Recently deleted', body, className: 'trash-card' });
+  body.addEventListener('click', async (e) => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    if (demoGuard()) return;
+    const { restore, purge } = btn.dataset;
+    try {
+      if (restore) {
+        btn.disabled = true;
+        dropUndoToasts();
+        await restoreYoyos([Number(restore)]);
+      } else {
+        const n = items.length;
+        const y = items.find((x) => x.id === Number(purge));
+        if (!await confirmDialog({
+          title: y ? `Delete ${yoyoName(y)} forever?` : `Delete ${countYoyos(n)} forever?`,
+          message: 'The details and photos are removed for good. This can’t be undone.',
+          confirmText: 'Delete forever', danger: true, focusCancel: true,
+        })) return;
+        dropUndoToasts();
+        await api(`/api/yoyos/trash${y ? `/${y.id}` : ''}`, { method: 'DELETE' });
+        toast(y ? `${yoyoName(y)} is gone for good.` : 'Recently deleted is empty.', 'ok');
+      }
+    } catch (err) { toast(err.message, 'error'); }
+    await refresh().catch((err) => toast(err.message, 'error'));
+    if (card.isConnected) card.focus({ preventScroll: true });
+  });
+}
+$('#trashBtn').addEventListener('click', openTrash);
+
 function dismissCardMenu() { document.querySelectorAll('.context-menu').forEach((m) => m.remove()); }
 // Right-click / "⋮" context menu for a card: favorite, in-hand, retired,
 // edit, delete — positioned near the click so it never runs off-screen.
@@ -1518,15 +1649,74 @@ function renderSelectionBar() {
     `<button class="btn btn-ghost btn-sm" data-act="none" ${n ? '' : 'disabled'}>Clear</button>` +
     `<span class="spacer"></span>` +
     `<button class="btn btn-primary btn-sm" data-act="edit" ${n ? '' : 'disabled'}>Edit fields…</button>` +
+    `<button class="btn btn-ghost btn-sm" data-act="compare" ${n >= 2 && n <= COMPARE_MAX ? '' : 'disabled'} title="Compare 2 to ${COMPARE_MAX} yoyos side by side">Compare</button>` +
     `<button class="btn btn-ghost btn-sm" data-act="dup" ${n ? '' : 'disabled'}>Duplicate</button>` +
     `<button class="btn btn-danger btn-sm" data-act="del" ${n ? '' : 'disabled'}>Delete</button>` +
     `<button class="btn btn-ghost btn-sm" data-act="done">Done</button>`;
   bar.querySelector('[data-act="all"]').onclick = () => { filteredYoyos().forEach((y) => selectedIds.add(y.id)); render(); renderSelectionBar(); };
   bar.querySelector('[data-act="none"]').onclick = () => { selectedIds.clear(); render(); renderSelectionBar(); };
   bar.querySelector('[data-act="edit"]').onclick = openBulkEdit;
+  bar.querySelector('[data-act="compare"]').onclick = () => openCompare([...selectedIds]);
   bar.querySelector('[data-act="dup"]').onclick = bulkDuplicate;
   bar.querySelector('[data-act="del"]').onclick = bulkDelete;
   bar.querySelector('[data-act="done"]').onclick = () => setSelectMode(false);
+}
+
+// ---- Side-by-side comparison ----
+const COMPARE_MAX = 4;
+const COMPARE_GROUPS = [
+  ['Specs', DETAIL_GROUPS.find(([title]) => title === 'Specs')[1]],
+  ['Overview', [...DETAIL_GROUPS.find(([title]) => title === 'Overview')[1], 'in_hand', 'retired']],
+  ...DETAIL_GROUPS.filter(([title]) => title === 'Edition & Finish'),
+  ['Pricing', ['retail', 'paid', 'percent_off', 'market_value']],
+  ...DETAIL_GROUPS.filter(([title]) => title === 'Sale' || title === 'Acquisition'),
+];
+// [{ title, rows: [{ label, cells, differs }] }], leaving out fields that none
+// of them has. A field only some of them have counts as a difference.
+function compareRows(items, isOwner, defs) {
+  const row = (label, cells) => {
+    const same = cells.map((c) => c.trim().toLowerCase().replace(/\s+/g, ' '));
+    return { label, cells, differs: same.some((c) => c !== same[0]) };
+  };
+  const yesNo = (v) => (v ? 'Yes' : 'No');
+  const groups = COMPARE_GROUPS.map(([title, keys]) => ({
+    title,
+    rows: keys.filter((k) => isOwner || !SENSITIVE.has(k)).map((k) => row(FIELD_BY_KEY[k].label, items.map((y) =>
+      (k === 'in_hand' || k === 'retired' ? yesNo(y[k]) : String(fmtField(k, y[k])))))),
+  }));
+  groups.push({
+    title: 'More',
+    rows: defs.map((d) => row(d.label, items.map((y) => {
+      const v = y.custom?.[d.key];
+      return d.type === 'boolean' ? yesNo(v) : String(v ?? '');
+    }))),
+  });
+  return groups.map((g) => ({ ...g, rows: g.rows.filter((r) => r.cells.some(Boolean)) })).filter((g) => g.rows.length);
+}
+function compareHTML(items, groups) {
+  const heads = items.map((y) => {
+    const p = y.photos[0];
+    return `<th scope="col"><span class="cmp-thumb">${p ? `<img src="${esc(p.thumbUrl || p.url)}" alt="" data-fallback="${esc(p.url)}" />` : ''}</span>` +
+      `<span class="cmp-brand">${esc(y.brand)}</span><span class="cmp-model">${esc(y.model || y.brand)}</span></th>`;
+  }).join('');
+  const body = groups.map((g) =>
+    `<tbody><tr class="cmp-group"><th scope="colgroup" colspan="${items.length + 1}"><span>${esc(g.title)}</span></th></tr>` +
+    g.rows.map((r) => `<tr class="${r.differs ? 'differs' : 'same'}"><th scope="row">${esc(r.label)}${r.differs ? '<span class="sr-only"> (differs)</span>' : ''}</th>` +
+      r.cells.map((c) => `<td>${c ? esc(c) : '<span class="cmp-none" aria-label="not recorded">–</span>'}</td>`).join('') + '</tr>').join('') +
+    '</tbody>').join('');
+  return `<label class="switch cmp-only"><input type="checkbox" /><span class="track"></span><span class="switch-label">Only show differences</span></label>
+    <div class="cmp-scroll" tabindex="0" role="region" aria-label="Comparison table"><table class="cmp-table"><thead><tr><td></td>${heads}</tr></thead>${body}</table></div>`;
+}
+function openCompare(ids) {
+  const items = ids.map((id) => yoyos.find((y) => y.id === id)).filter(Boolean);
+  if (items.length < 2 || items.length > COMPARE_MAX) { toast(`Select 2 to ${COMPARE_MAX} yoyos to compare.`, 'error'); return; }
+  const body = document.createElement('div');
+  body.className = 'cmp-body';
+  body.innerHTML = compareHTML(items, compareRows(items, isOwnerState, customDefs));
+  body.querySelector('.cmp-only input').addEventListener('change', (e) => body.classList.toggle('only-differs', e.target.checked));
+  // A group with nothing different has only its heading left: hide that as well.
+  body.querySelectorAll('tbody').forEach((g) => g.classList.toggle('all-same', !g.querySelector('.differs')));
+  openDialog({ title: `Compare ${items.length} yoyos`, body, className: 'cmp-card' });
 }
 // Duplicates every selected yoyo (all fields except identity/derived ones;
 // photos aren't copied), tagging each copy's model with "(copy)".
@@ -1569,12 +1759,11 @@ async function bulkDelete() {
   const ids = selectedShownIds();
   if (!ids.length) return;
   if (demoGuard()) return;
-  if (!await confirmDialog({ title: `Delete ${ids.length} yoyo${ids.length === 1 ? '' : 's'}?`, message: 'This removes them and their photos. This can’t be undone.', confirmText: 'Delete', danger: true })) return;
-  let ok = 0, fail = 0;
-  for (const id of ids) { try { await api(`/api/yoyos/${id}`, { method: 'DELETE' }); ok++; } catch { fail++; } }
+  if (!await confirmDelete(ids)) return;
+  const r = await deleteYoyos(ids);
   setSelectMode(false);
   await loadAll();
-  toast(`Deleted ${ok} yoyo${ok === 1 ? '' : 's'}${fail ? `, ${fail} failed` : ''}.`, fail ? 'error' : 'ok');
+  deletedToast(r);
 }
 // Opens the "Edit N yoyos" dialog (BULK_FIELDS only) — every control defaults
 // to "No change" so the apply step only touches fields the user actually set.
@@ -2743,15 +2932,11 @@ function renderSaleSelectionBar() {
 }
 async function bulkDeleteSale(ids) {
   if (!ids.length || demoGuard()) return;
-  if (!await confirmDialog({
-    title: `Delete ${ids.length} yoyo${ids.length === 1 ? '' : 's'}?`,
-    message: 'This removes them and their photos. This can’t be undone.', confirmText: 'Delete', danger: true,
-  })) return;
-  let ok = 0, fail = 0;
-  for (const id of ids) { try { await api(`/api/yoyos/${id}`, { method: 'DELETE' }); ok++; } catch { fail++; } }
+  if (!await confirmDelete(ids)) return;
+  const r = await deleteYoyos(ids);
   setSaleSelectMode(false);
   await loadAll();
-  toast(`Deleted ${ok} yoyo${ok === 1 ? '' : 's'}${fail ? `, ${fail} failed` : ''}.`, fail ? 'error' : 'ok');
+  deletedToast(r);
 }
 
 // Simple modal scaffold shared by the two bulk dialogs below (mirrors openBulkEdit's pattern).
@@ -4142,12 +4327,12 @@ $('#detailColorway').addEventListener('click', () => { if (detailId) openColorwa
 $('#detailDelete').addEventListener('click', async () => {
   if (!detailId) return;
   if (demoGuard()) return;
-  if (!await confirmDialog({ title: 'Delete this yoyo?', message: 'This removes the yoyo and its photos. This can’t be undone.', confirmText: 'Delete', danger: true })) return;
-  try {
-    await api(`/api/yoyos/${detailId}`, { method: 'DELETE' });
-    closeDetail();
-    await loadAll();
-  } catch (err) { toast(err.message, 'error'); }
+  const id = detailId;
+  if (!await confirmDelete([id])) return;
+  const r = await deleteYoyos([id]);
+  if (r.done.length) closeDetail();
+  await loadAll();
+  deletedToast(r);
 });
 
 // ---- Share card (downloadable PNG) ----
@@ -4540,6 +4725,7 @@ function openAdd() {
   $('#saveAddAnotherBtn').classList.remove('hidden'); // only meaningful when adding
   $('#editNav').classList.add('hidden'); // no prev/next while adding a brand-new one
   pendingVideos = [];
+  clearPendingPhotos();
   renderPhotoStrip([]);
   renderVideoList([]);
   renderCustomFields({});
@@ -4622,6 +4808,7 @@ function openEdit(id, fromDetail = false, list) {
   $('#deleteBtn').classList.remove('hidden');
   $('#saveAddAnotherBtn').classList.add('hidden'); // editing an existing one
   pendingVideos = [];
+  clearPendingPhotos();
   renderPhotoStrip(y.photos);
   renderVideoList(y.videos);
   renderCustomFields(y.custom || {});
@@ -4662,7 +4849,8 @@ function updateHero() {
   const cond = form.condition.value.trim();
   const y = editingId ? yoyos.find((x) => x.id === editingId) : null;
   const photo = (y && y.photos && y.photos[0]) ? y.photos[0].url : null;
-  const thumb = photo ? `<img src="${esc(photo)}" alt="">` : '<span class="placeholder"></span>';
+  const shown = photo || (!editingId && pendingPhotos[0]?.url);
+  const thumb = shown ? `<img src="${esc(shown)}" alt="">` : '<span class="placeholder"></span>';
   const chips = [color, comp, cond].filter(Boolean).map((c) => `<span class="tag">${esc(c)}</span>`).join('');
   hero.innerHTML =
     `<div class="hero-thumb">${thumb}</div>` +
@@ -4671,6 +4859,26 @@ function updateHero() {
       `<div class="hero-title">${esc(model || brand || 'New yoyo')}</div>` +
       (chips ? `<div class="hero-meta">${chips}</div>` : '') +
     `</div>`;
+  updateDuplicateHint(brand, model, y);
+}
+
+// ---- "Already in your collection" ----
+// Only ever a hint: owning two of something, or two colorways, is normal.
+const sameText = (a, b) => String(a || '').trim().replace(/\s+/g, ' ').toLowerCase() === String(b || '').trim().replace(/\s+/g, ' ').toLowerCase();
+function duplicatesOf(list, brand, model, exceptId = null) {
+  if (!String(brand || '').trim() || !String(model || '').trim()) return [];
+  return list.filter((y) => y.id !== exceptId && y.sale_status !== 'Sold' && !y.wishlist && sameText(y.brand, brand) && sameText(y.model, model));
+}
+function updateDuplicateHint(brand, model, editing) {
+  const el = $('#duplicateHint');
+  // Opening a yoyo to edit it isn't the moment to point out its other colorways.
+  const unchanged = editing && sameText(editing.brand, brand) && sameText(editing.model, model);
+  const dupes = unchanged ? [] : duplicatesOf(yoyos, brand, model, editingId);
+  const which = dupes.slice(0, 4).map((y) => [y.color, y.in_hand ? '' : '(not in hand)'].filter(Boolean).join(' ')).filter(Boolean).join(', ');
+  const text = !dupes.length ? ''
+    : `Already in your collection${dupes.length > 1 ? ` ${dupes.length} times` : ''}${which ? `: ${which}${dupes.length > 4 ? '…' : ''}` : '.'}`;
+  if (el.textContent !== text) el.textContent = text; // it's announced, so only when it changes
+  el.classList.toggle('hidden', !text);
 }
 
 // Shows the Cash/Trade toggle only once Sale Status is "Sold", and the Trade
@@ -4731,10 +4939,8 @@ form.sale_status.addEventListener('change', () => { if (form.sale_status.value) 
 // Renders the form's photo thumbnail strip, with per-photo remove/reorder
 // controls and a "cover" badge on the first one.
 function renderPhotoStrip(photos) {
-  // Dropzone only makes sense once the yoyo exists (uploads need an id).
-  $('#dropzone').classList.toggle('hidden', !editingId);
-  const note = !editingId ? '<p class="hint">Save first to start adding photos.</p>' : '';
-  const hint = (editingId && photos.length > 1)
+  if (!editingId) { renderPendingPhotos(); return; }
+  const hint = photos.length > 1
     ? '<p class="hint photo-hint">Drag to reorder — the first photo is the cover.</p>' : '';
   photoStrip.innerHTML =
     photos.map((p, i) => `
@@ -4746,7 +4952,7 @@ function renderPhotoStrip(photos) {
           <button type="button" data-pmove="${p.id}:-1" ${i === 0 ? 'disabled' : ''} title="Move earlier">‹</button>
           <button type="button" data-pmove="${p.id}:1" ${i === photos.length - 1 ? 'disabled' : ''} title="Move later">›</button>
         </div>
-      </div>`).join('') + hint + note;
+      </div>`).join('') + hint;
 
   photoStrip.querySelectorAll('.photo-del').forEach((btn) =>
     btn.addEventListener('click', () => deletePhoto(Number(btn.dataset.photo)))
@@ -4876,7 +5082,7 @@ function showModal(id) {
 // moment they're added, so there is nothing of theirs to lose here.
 let formBaseline = '';
 function formSnapshot() {
-  return JSON.stringify([collectFormData(), $('#videoUrl').value.trim(), $('#videoTitle').value.trim(), pendingVideos]);
+  return JSON.stringify([collectFormData(), $('#videoUrl').value.trim(), $('#videoTitle').value.trim(), pendingVideos, pendingPhotos.map((p) => p.url)]);
 }
 function markFormClean() { formBaseline = formSnapshot(); }
 
@@ -4901,6 +5107,7 @@ function closeModal() {
   editingId = null;
   formGen++;
   editList = []; // next open re-derives the step list from its originating view
+  clearPendingPhotos();
   // If the form was opened from the detail view, return to it.
   if (id && cameFromDetail) { cameFromDetail = false; openDetail(id); }
   restoreOpener();
@@ -4966,7 +5173,9 @@ form.addEventListener('submit', async (e) => {
   const targetId = editingId; // capture now — editingId may be reassigned while we await below
   const isNew = !targetId;
   const queued = pendingVideos;
+  const queuedPhotos = pendingPhotos.map((p) => p.file);
   let failedVideos = [];
+  let photoError = '';
   try {
     let saved;
     if (targetId) {
@@ -4984,6 +5193,7 @@ form.addEventListener('submit', async (e) => {
       if (formGen === myGen) editingId = saved.id;
       failedVideos = await sendQueuedVideos(saved.id, queued);
       if (formGen === myGen) pendingVideos = [];
+      try { await sendPhotos(saved.id, queuedPhotos); } catch (err) { photoError = err.message; }
     }
     await loadAll();
     // The user may have closed this form, or moved on to editing something else,
@@ -4992,17 +5202,18 @@ form.addEventListener('submit', async (e) => {
     if (failedVideos.length) {
       toast(`The yoyo is saved, but ${failedVideos.length === 1 ? 'a video link' : `${failedVideos.length} video links`} couldn’t be added: ${failedVideos[0].error}`, 'error');
     }
+    if (photoError) toast(`The yoyo is saved, but not all its photos could be added: ${photoError}`, 'error');
     if (formGen !== myGen) return;
     if (isNew && another) {
       editingId = null;
       openAdd(); // straight into a fresh, fully blank form
-      toast('Saved. Add the next one…', 'ok');
+      if (!photoError) toast('Saved. Add the next one…', 'ok');
     } else if (isNew) {
       openEdit(editingId); // new yoyo: stay in the form to add photos right away
       if (failedVideos.length) { // leave it in the box to fix
         $('#videoUrl').value = failedVideos[0].url;
         $('#videoTitle').value = failedVideos[0].title;
-      } else toast('Saved — add photos below, or close.', 'ok');
+      } else if (!photoError) toast(queuedPhotos.length ? 'Saved with its photos.' : 'Saved — add photos below, or close.', 'ok');
     } else {
       modal.classList.add('hidden');
       editingId = null;
@@ -5063,35 +5274,106 @@ $('#editNext').addEventListener('click', () => editStep(1));
 $('#deleteBtn').addEventListener('click', async () => {
   if (!editingId) return;
   if (demoGuard()) return;
-  if (!await confirmDialog({ title: 'Delete this yoyo?', message: 'This removes the yoyo and its photos. This can’t be undone.', confirmText: 'Delete', danger: true })) return;
-  try {
-    await api(`/api/yoyos/${editingId}`, { method: 'DELETE' });
+  const id = editingId;
+  if (!await confirmDelete([id])) return;
+  const r = await deleteYoyos([id]);
+  if (r.done.length) {
     cameFromDetail = false; // there's no detail view to go back to: it's gone
     closeModal();
-    await loadAll();
-  } catch (err) {
-    toast(err.message, 'error');
   }
+  await loadAll();
+  deletedToast(r);
 });
 
 // ---- Photos ----
-// Uploads dropped/picked image files to the currently-editing yoyo (uploads
-// require an existing id, so this is a no-op on a not-yet-saved "add" form).
+const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+const PHOTO_MAX_BYTES = 10 * 1024 * 1024; // the same limits as the server (see `upload` in server.js)
+const PHOTOS_PER_UPLOAD = 12;
+// Splits picked files into those the server will take and a reason for the rest.
+function usablePhotos(files) {
+  const good = files.filter((f) => PHOTO_TYPES.includes(f.type) && f.size <= PHOTO_MAX_BYTES);
+  const wrongType = files.some((f) => !PHOTO_TYPES.includes(f.type));
+  const problem = good.length === files.length ? ''
+    : wrongType ? 'Photos must be JPG, PNG, WebP or GIF.' : 'Photos can be up to 10 MB each.';
+  return { good, problem };
+}
+// Returns the yoyo as it is after the last batch (null when there were no files).
+async function sendPhotos(id, files) {
+  let updated = null;
+  for (let i = 0; i < files.length; i += PHOTOS_PER_UPLOAD) {
+    const fd = new FormData();
+    for (const f of files.slice(i, i + PHOTOS_PER_UPLOAD)) fd.append('photos', f);
+    updated = await api(`/api/yoyos/${id}/photos`, { method: 'POST', body: fd });
+  }
+  return updated;
+}
+
+// A new yoyo has no id to attach photos to, so they wait here until Save has
+// created it. Each is { file, url }, the url being a local preview.
+let pendingPhotos = [];
+function clearPendingPhotos() {
+  for (const p of pendingPhotos) URL.revokeObjectURL(p.url);
+  pendingPhotos = [];
+}
+function renderPendingPhotos() {
+  photoStrip.innerHTML = pendingPhotos.map((p, i) => `
+      <div class="photo-thumb pending">
+        <img src="${esc(p.url)}" alt="" data-full="${esc(p.url)}" draggable="false" />
+        ${i === 0 ? '<span class="cover-badge">Cover</span>' : ''}
+        <button type="button" class="photo-del" data-pending-photo="${i}" title="Remove photo" aria-label="Remove photo">✕</button>
+      </div>`).join('') + (pendingPhotos.length ? '<p class="hint photo-hint">Added when you save.</p>' : '');
+  photoStrip.querySelectorAll('[data-pending-photo]').forEach((btn) => btn.addEventListener('click', () => {
+    const [removed] = pendingPhotos.splice(Number(btn.dataset.pendingPhoto), 1);
+    URL.revokeObjectURL(removed.url);
+    renderPendingPhotos();
+    updateHero();
+  }));
+  wireLightbox(photoStrip);
+}
+
+// Dropped, picked or pasted pictures: uploaded at once to the yoyo being
+// edited, or kept with the form while it is a new one.
 async function uploadFiles(fileList) {
-  if (!editingId) { toast('Save the yoyo first, then add photos.', 'error'); return; }
   const images = [...(fileList || [])].filter((f) => f.type.startsWith('image/'));
-  if (!images.length) return;
-  const fd = new FormData();
-  for (const f of images) fd.append('photos', f);
+  if (!images.length || demoGuard()) return;
+  const { good, problem } = usablePhotos(images);
+  if (problem) toast(problem, 'error');
+  if (!good.length) return;
+  if (!editingId) {
+    // The save has already taken its list of photos; a late one would be lost.
+    if (formSaving) { toast('Still saving. Add that photo again in a moment.', 'error'); return; }
+    pendingPhotos = [...pendingPhotos, ...good.map((file) => ({ file, url: URL.createObjectURL(file) }))];
+    renderPendingPhotos();
+    updateHero();
+    return;
+  }
   const target = editingId; // the sheet may move to another yoyo while this uploads
   try {
-    const updated = await api(`/api/yoyos/${target}/photos`, { method: 'POST', body: fd });
+    const updated = await sendPhotos(target, good);
     if (editingId === target) { renderPhotoStrip(updated.photos); renderVideoList(updated.videos); }
     await loadAll();
   } catch (err) {
     toast(err.message, 'error');
   }
 }
+
+// ⌘V / Ctrl+V anywhere in the add/edit form adds a copied picture. Copying from
+// a spreadsheet or document puts both text and a picture of it on the
+// clipboard: in a text box, the text is what was meant.
+function pastedImages(clipboard, inTextBox) {
+  if (!clipboard || (inTextBox && clipboard.getData('text/plain'))) return [];
+  return [...clipboard.files].filter((f) => f.type.startsWith('image/'));
+}
+document.addEventListener('paste', async (e) => {
+  if (modal.classList.contains('hidden') || lightboxOpen() || document.querySelector('.confirm-modal')) return;
+  const images = pastedImages(e.clipboardData, !!e.target.closest?.('input, textarea'));
+  if (!images.length) return;
+  e.preventDefault();
+  const before = photoStrip.querySelectorAll('.photo-thumb').length;
+  await uploadFiles(images);
+  // The strip is near the end of a long form, so say that it worked.
+  if (photoStrip.querySelectorAll('.photo-thumb').length > before) toast(images.length === 1 ? 'Photo added.' : 'Photos added.', 'ok');
+});
 
 photoInput.addEventListener('change', async () => {
   await uploadFiles(photoInput.files);

@@ -519,10 +519,11 @@ body.select-mode .card-actions { display: none; }
 /* Selection action bar (fixed bottom) */
 .selection-bar {
   position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 120;
-  display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 16px;
-  background: var(--surface); border: 1px solid var(--border); border-radius: 999px;
-  box-shadow: var(--shadow); max-width: min(680px, 94vw);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px 8px 16px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 26px;
+  box-shadow: var(--shadow); width: max-content; max-width: 94vw;
 }
+body:has(.cmp-card) .selection-bar { display: none; } /* it would cover the table */
 .sel-count { font-size: 0.85rem; font-weight: 600; white-space: nowrap; }
 
 /* Bulk edit modal */
@@ -1750,6 +1751,57 @@ body.read-only [data-arrived],
 body.read-only .sel-box[data-sale-sel],
 body.read-only #saleSelectionBar,
 body.read-only #saleSelectBtn { display: none !important; }
+
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* A button inside a toast (Undo). */
+.toast-action { margin-left: auto; padding: 4px 12px; border: 1px solid var(--border-strong); border-radius: 999px; background: transparent; color: var(--accent-deep, var(--accent)); font: inherit; font-weight: 700; cursor: pointer; }
+.toast-action:hover { background: var(--hover); }
+
+/* Recently deleted */
+.trash-card { width: min(640px, 96vw); }
+.trash-body { padding: 16px 22px 22px; overflow-y: auto; }
+.trash-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 8px; }
+.trash-head .hint, .trash-none { margin: 0; }
+.trash-list { list-style: none; margin: 0; padding: 0; }
+.trash-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 0; border-top: 1px solid var(--separator); }
+.trash-thumb { flex: none; width: 46px; height: 46px; border-radius: 10px; overflow: hidden; background: var(--surface-2); }
+.trash-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.trash-main { flex: 1 1 190px; min-width: 0; display: flex; flex-direction: column; }
+
+/* Side-by-side comparison */
+.cmp-card { width: min(980px, 96vw); }
+.cmp-body { display: flex; flex-direction: column; min-height: 0; }
+.cmp-only { padding: 12px 22px; }
+.cmp-scroll { overflow: auto; min-height: 0; padding: 0 22px 22px; }
+.cmp-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.88rem; }
+.cmp-table th, .cmp-table td { text-align: left; vertical-align: top; padding: 8px 12px; border-bottom: 1px solid var(--separator); overflow-wrap: anywhere; }
+.cmp-table td, .cmp-table thead th { min-width: 128px; }
+.cmp-table thead td { min-width: 0; }
+.cmp-table tbody th, .cmp-table thead td { position: sticky; left: 0; width: 132px; min-width: 132px; background: var(--content-bg); z-index: 1; }
+.cmp-table tbody th { font-weight: 500; color: var(--muted); }
+.cmp-table tr.differs th, .cmp-table tr.differs td { background: var(--gold-soft); }
+.cmp-table tr.differs th { color: var(--text); font-weight: 650; }
+.cmp-table tr.differs td { font-weight: 600; }
+.cmp-table .cmp-group th { padding-top: 18px; color: var(--text); font-weight: 700; }
+.cmp-group th span { position: sticky; left: 12px; }
+.cmp-none { color: var(--muted); }
+.cmp-thumb { display: block; width: 84px; height: 84px; margin-bottom: 8px; border-radius: 12px; overflow: hidden; background: var(--surface-2); }
+.cmp-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cmp-brand { display: block; font-size: 0.76rem; font-weight: 600; color: var(--muted); }
+.cmp-model { display: block; font-weight: 700; }
+.only-differs tr.same, .only-differs tbody.all-same { display: none; }
+@media (max-width: 620px) {
+  .cmp-scroll { padding: 0 0 16px; }
+  .cmp-only { padding: 12px 16px; }
+  .cmp-table th, .cmp-table td { padding: 8px 10px; }
+  .cmp-table td, .cmp-table thead th { min-width: 108px; }
+  .cmp-table tbody th, .cmp-table thead td { width: 104px; min-width: 104px; overflow-wrap: break-word; }
+}
+
+/* "Already in your collection", under Brand and Model */
+.duplicate-hint { grid-column: 1 / -1; margin: 0; padding: 7px 12px; border-radius: 10px; background: var(--gold-soft); color: var(--gold-deep, var(--text)); font-size: 0.84rem; }
+.photo-thumb.pending { cursor: default; }
 
 /* Insurance catalog: a sheet of paper on screen, and the only thing printed
    while it is open. Plain black on white in every design. */

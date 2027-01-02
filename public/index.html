@@ -53,6 +53,8 @@
             <div class="pop-sep"></div>
             <a id="backupBtn" class="pop-action" href="/api/backup.zip">Download backup</a>
             <button type="button" id="restoreBtn" class="pop-action">Restore backup…</button>
+            <div class="pop-sep"></div>
+            <button type="button" id="trashBtn" class="pop-action">Recently deleted…</button>
           </div>
         </div>
         <button id="loginBtn" class="btn btn-ghost hidden">Log in</button>
@@ -267,6 +269,7 @@
           <div class="form-grid">
             <div class="field"><label>Brand</label><input name="brand" list="brandList" placeholder="e.g. CLYW" /></div>
             <div class="field"><label>Model</label><input name="model" placeholder="e.g. Chief" /></div>
+            <p id="duplicateHint" class="duplicate-hint span2 hidden" role="status"></p>
             <div class="field span2"><label>Color / Colorway</label><input name="color" placeholder="e.g. Blue Splash" /></div>
             <div class="field span2"><label>Composition</label>
               <div class="tile-group" data-for="composition">
@@ -399,7 +402,7 @@
           <label class="dropzone" id="dropzone">
             <input type="file" id="photoInput" accept="image/*" multiple hidden />
             <span class="dz-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>
-            <span class="dz-text">Click to add photos<br><small>or drag &amp; drop them here</small></span>
+            <span class="dz-text">Click to add photos<br><small>or drag &amp; drop, or paste one you copied</small></span>
           </label>
         </section>
 

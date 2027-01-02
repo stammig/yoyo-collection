@@ -4,6 +4,8 @@
 import { test, describe, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { startServer, json } from './helpers.js';
 import { tempDir, makeAppleBackup, makeBackup, zipForm } from './fixtures.js';
 
@@ -70,6 +72,36 @@ describe('display cases', () => {
     await s.api(`/api/yoyos/${a.id}`, send('PUT', { wishlist: true }));
     assert.deepEqual(await layout(), { Shelf: {} });
     assert.equal((await place(c, 1, a)).status, 404);
+  });
+
+  test('a deleted yoyo gets its slot back on undo, and gives it up when deleted forever', async () => {
+    const c = await addCase(), a = await addYoyo('Alpha');
+    await place(c, 0, a);
+    await s.api(`/api/yoyos/${a.id}`, { method: 'DELETE' });
+    assert.deepEqual(await layout(), { Shelf: {} });
+    await s.api(`/api/yoyos/${a.id}/restore`, { method: 'POST' });
+    assert.deepEqual(await layout(), { Shelf: { 0: 'Alpha' } });
+    await s.api(`/api/yoyos/${a.id}`, { method: 'DELETE' });
+    assert.equal((await s.api(`/api/yoyos/trash/${a.id}`, { method: 'DELETE' })).status, 200);
+    const db = new DatabaseSync(path.join(s.dir, 'yoyos.db'), { readOnly: true });
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM case_items').get().n, 0);
+    db.close();
+  });
+
+  test('an Apple app publish keeps the wishlist, the trash and the slots, each once', async () => {
+    const c = await addCase(), a = await addYoyo('Alpha'), binned = await addYoyo('Binned');
+    await addYoyo('Wanted', { in_hand: false, wishlist: true });
+    await place(c, 0, a); await place(c, 1, binned);
+    await s.api(`/api/yoyos/${binned.id}`, { method: 'DELETE' });
+    const zip = await makeAppleBackup(tempDir(), [{ uuid: a.uuid.toUpperCase(), brand: 'Case', model: 'Alpha', in_hand: 1 }]);
+    const res = await s.api('/api/restore', zipForm(zip));
+    assert.equal(res.status, 200, await res.clone().text());
+    const now = await (await s.api('/api/yoyos')).json();
+    assert.deepEqual(now.map((y) => [y.model, y.wishlist]).sort(), [['Alpha', 0], ['Wanted', 1]]);
+    const [trashed] = await (await s.api('/api/yoyos/trash')).json();
+    assert.equal(trashed.model, 'Binned');
+    await s.api(`/api/yoyos/${trashed.id}/restore`, { method: 'POST' });
+    assert.deepEqual(await layout(), { Shelf: { 0: 'Alpha', 1: 'Binned' } });
   });
 
   test('bad names, sizes, slots and yoyos are refused', async () => {
