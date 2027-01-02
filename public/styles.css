@@ -1839,16 +1839,15 @@ body.read-only #saleSelectBtn { display: none !important; }
 }
 
 /* ── Display cases ── */
-.case-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+.case-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 18px; }
 .case-layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 26px; align-items: start; }
 .case-layout.no-tray { grid-template-columns: minmax(0, 1fr); }
 .case-list { display: grid; gap: 26px; max-width: 980px; }
 .case-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-bottom: 10px; }
 .case-head h2 { margin: 0; font-size: 22px; overflow-wrap: anywhere; }
 .case-count { color: var(--muted); font-size: 13px; }
-.case-tools { display: flex; flex-wrap: wrap; margin-left: auto; }
-.case-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding: 14px; border-radius: var(--radius-lg); background: var(--surface); border: 1px solid var(--border); }
-.case-grid[data-slots="24"] { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.case-tools { display: flex; flex-wrap: wrap; align-items: center; margin-left: auto; }
+.case-grid { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 10px; padding: 14px; max-width: calc(var(--cols) * 240px); border-radius: var(--radius-lg); background: var(--surface); border: 1px solid var(--border); }
 .case-slot { position: relative; aspect-ratio: 1; display: grid; place-items: center; border-radius: var(--radius); background: var(--surface-3); overflow: hidden; }
 .case-slot[role="button"], .tray-item { cursor: pointer; }
 .case-slot .case-thumb { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -1884,7 +1883,7 @@ body.read-only #saleSelectBtn { display: none !important; }
 }
 @media (max-width: 560px) {
   .case-grid { gap: 6px; padding: 8px; }
-  .case-grid[data-slots="24"] .case-cap { display: none; }
-  .case-grid[data-slots="24"] div.case-thumb { margin-bottom: 0; }
+  .small-slots .case-cap { display: none; }
+  .small-slots div.case-thumb { margin-bottom: 0; }
   .case-slot { border-radius: 10px; }
 }

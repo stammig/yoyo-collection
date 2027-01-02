@@ -4,6 +4,9 @@ All notable changes to this project are documented here. Every commit that
 changes app behavior gets an entry — newest first.
 
 ## 2027-01-02
+- **More case sizes.** A display case can have 1, 2, 3, 6, 7, 9, 12, 24, 28, 40
+  or 56 slots. Pick the size when you make a case, or change it later; a case
+  can't be made smaller than the yoyos in it.
 - **Undo a delete, compare, and paste photos.**
   - Deleting a yoyo offers **Undo**, and **Recently deleted** in the ••• menu
     restores it later with its details, photos and videos, or deletes it

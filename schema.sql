@@ -123,7 +123,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_videos_uuid ON videos(uuid);
 CREATE TABLE IF NOT EXISTS cases (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   name        TEXT NOT NULL,
-  slots       INTEGER NOT NULL DEFAULT 12,  -- 12 | 24 (see CASE_SIZES in cases.js)
+  slots       INTEGER NOT NULL DEFAULT 12,  -- one of CASE_SIZES in cases.js
   created_at  TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
