@@ -1,0 +1,2 @@
+# The container runs this on Linux: Windows line endings would break it.
+docker-entrypoint.sh text eol=lf

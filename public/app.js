@@ -39,7 +39,7 @@ let saleNotes = '';         // owner-editable shipping/sale notes shown on the F
 let currentView = 'collection'; // 'collection' | 'arrivals' | 'insights'
 
 // Lightweight toast notifications (replaces jarring alert() popups).
-function toast(message, kind = '') {
+function toast(message, kind = '', ttl = kind === 'error' ? 5200 : 3200) {
   const wrap = document.getElementById('toastWrap');
   if (!wrap) { console.warn(message); return; }
   // Announce toasts to screen readers — they're the app's only feedback for
@@ -50,7 +50,6 @@ function toast(message, kind = '') {
   el.innerHTML = `<span class="toast-dot"></span><span></span>`;
   el.lastChild.textContent = message;
   wrap.appendChild(el);
-  const ttl = kind === 'error' ? 5200 : 3200;
   setTimeout(() => { el.classList.add('leaving'); setTimeout(() => el.remove(), 220); }, ttl);
 }
 
@@ -70,8 +69,10 @@ function progressToast(message) {
 }
 
 // Promise-based styled confirm dialog (replaces native confirm()).
-function confirmDialog({ title = 'Are you sure?', message = '', confirmText = 'Confirm', cancelText = 'Cancel', danger = false } = {}) {
+// `focusCancel` starts on Cancel, for questions where a stray Enter would lose work.
+function confirmDialog({ title = 'Are you sure?', message = '', confirmText = 'Confirm', cancelText = 'Cancel', danger = false, focusCancel = false } = {}) {
   return new Promise((resolve) => {
+    const opener = document.activeElement;
     const overlay = document.createElement('div');
     overlay.className = 'modal confirm-modal';
     const card = document.createElement('div');
@@ -92,7 +93,7 @@ function confirmDialog({ title = 'Are you sure?', message = '', confirmText = 'C
     overlay.appendChild(backdrop);
     overlay.appendChild(card);
     document.body.appendChild(overlay);
-    const close = (val) => { overlay.remove(); document.removeEventListener('keydown', onKey, true); resolve(val); };
+    const close = (val) => { overlay.remove(); document.removeEventListener('keydown', onKey, true); focusIfVisible(opener); resolve(val); };
     const onKey = (e) => {
       if (e.key === 'Escape') { e.stopPropagation(); close(false); }
       // Enter does what the focused button says: on Cancel it cancels.
@@ -102,8 +103,42 @@ function confirmDialog({ title = 'Are you sure?', message = '', confirmText = 'C
     backdrop.addEventListener('click', () => close(false));
     card.querySelector('[data-act="cancel"]').addEventListener('click', () => close(false));
     card.querySelector('[data-act="ok"]').addEventListener('click', () => close(true));
-    card.querySelector('[data-act="ok"]').focus();
+    card.querySelector(focusCancel ? '[data-act="cancel"]' : '[data-act="ok"]').focus();
   });
+}
+
+// ---- Keyboard focus around sheets ----
+// Opening a sheet (detail, add/edit, settings, login) moves focus into it, and
+// closing the last one puts focus back on whatever opened the first. The chain
+// detail → edit → detail counts as one: `sheetOpener` is set by the first and
+// cleared when none is left.
+const SHEETS = ['#modal', '#detailModal', '#settingsModal', '#loginModal'];
+let sheetOpener = null; // { el, id }: the element, and the yoyo it stood for
+function focusIfVisible(el) {
+  if (!el || el === document.body || !el.isConnected || !el.getClientRects().length) return false;
+  el.focus({ preventScroll: true });
+  return true;
+}
+function noteOpener(id = null) {
+  if (sheetOpener) return;
+  const el = document.activeElement === document.body ? null : document.activeElement;
+  sheetOpener = { el, id };
+}
+function focusSheet(sel) {
+  const card = $(`${sel} .modal-card`);
+  card.tabIndex = -1;
+  if (!card.contains(document.activeElement)) card.focus({ preventScroll: true });
+}
+function restoreOpener() {
+  if (!sheetOpener || SHEETS.some((sel) => !$(sel).classList.contains('hidden'))) return;
+  const { el, id } = sheetOpener;
+  sheetOpener = null;
+  // Saving re-renders the list, so the card that was clicked may be a new element.
+  if (!focusIfVisible(el) && id != null) {
+    // The same yoyo can be on the page twice (e.g. the featured panel): prefer its own kind.
+    const all = [...document.querySelectorAll(`[data-open="${id}"], [data-id="${id}"][tabindex]`)];
+    if (!all.some((c) => c.className === el?.className && focusIfVisible(c))) all.some(focusIfVisible);
+  }
 }
 
 // Page-wide handlers that replace inline on*="" attributes, which the
@@ -262,6 +297,14 @@ function saveView() {
   const { page, ...rest } = view; // don't persist the page number
   localStorage.setItem('yoyoView', JSON.stringify(rest));
 }
+
+// Runs `fn` once things have been quiet for `ms`. Used for re-rendering while
+// typing in a search box.
+function debounce(fn, ms) {
+  let timer;
+  return (...args) => { clearTimeout(timer); timer = setTimeout(() => fn(...args), ms); };
+}
+const SEARCH_DELAY_MS = 120;
 
 // ---- API helpers ----
 // Token auth survives iframes/mobile where third-party cookies are blocked.
@@ -1598,6 +1641,7 @@ function promptDialog({ title = '', placeholder = '', confirmText = 'Save', valu
   return new Promise((resolve) => {
     const overlay = document.createElement('div');
     overlay.className = 'modal confirm-modal';
+    const opener = document.activeElement;
     const card = document.createElement('div');
     card.className = 'modal-card modal-confirm';
     card.innerHTML =
@@ -1609,7 +1653,7 @@ function promptDialog({ title = '', placeholder = '', confirmText = 'Save', valu
     card.querySelector('[data-act="ok"]').textContent = confirmText;
     const bd = document.createElement('div'); bd.className = 'modal-backdrop';
     overlay.appendChild(bd); overlay.appendChild(card); document.body.appendChild(overlay);
-    const close = (val) => { overlay.remove(); document.removeEventListener('keydown', onKey, true); resolve(val); };
+    const close = (val) => { overlay.remove(); document.removeEventListener('keydown', onKey, true); focusIfVisible(opener); resolve(val); };
     const onKey = (e) => {
       if (e.key === 'Escape') { e.stopPropagation(); close(null); }
       // Enter does what the focused button says: on Cancel it cancels.
@@ -2519,8 +2563,9 @@ function saleDialog(titleHTML, bodyHTML, onApply) {
   // Accessible name from the rendered heading's text (no regex tag-stripping).
   card.setAttribute('aria-label', card.querySelector('.modal-head h2')?.textContent || '');
   const bd = document.createElement('div'); bd.className = 'modal-backdrop';
+  const opener = document.activeElement;
   overlay.appendChild(bd); overlay.appendChild(card); document.body.appendChild(overlay);
-  const close = () => { overlay.remove(); document.removeEventListener('keydown', onKey, true); };
+  const close = () => { overlay.remove(); document.removeEventListener('keydown', onKey, true); focusIfVisible(opener); };
   const onKey = (e) => {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
     else if (e.key === 'Enter' && e.target.tagName !== 'TEXTAREA' && e.target.dataset?.act !== 'cancel') {
@@ -2717,7 +2762,8 @@ function renderSaleBody() {
 // `$('#search').addEventListener(...)` pattern for the Collection tab) — see
 // the bottom of this file where it's invoked alongside that.
 function wireSaleControlsOnce() {
-  $('#saleSearch').addEventListener('input', (e) => { saleView.q = e.target.value; saveSaleView(); renderSaleBody(); });
+  const renderSoon = debounce(() => { if (currentView === 'sale') renderSaleBody(); }, SEARCH_DELAY_MS);
+  $('#saleSearch').addEventListener('input', (e) => { saleView.q = e.target.value; saveSaleView(); renderSoon(); });
   $('#saleStatusFilter').addEventListener('change', (e) => { saleView.status = e.target.value; saveSaleView(); renderSaleBody(); });
   $('#saleSort').addEventListener('change', (e) => { saleView.sort = e.target.value; saveSaleView(); renderSaleBody(); syncSaleControls(); });
   $('#saleSortDir').addEventListener('click', () => { saleView.sortDir = saleView.sortDir === 'asc' ? 'desc' : 'asc'; saveSaleView(); syncSaleControls(); renderSaleBody(); });
@@ -3203,9 +3249,7 @@ function openDetail(id, list) {
     `${esc(y.brand)} ${esc(y.model)}`.trim() +
     (y.favorite ? ` <span class="card-fav-inline">${SVG.star}</span>` : '');
   $('#detailBody').innerHTML = detailHTML(y);
-  $('#detailBody').querySelectorAll('img[data-full]').forEach((img) =>
-    img.addEventListener('click', () => openLightbox(img.dataset.full))
-  );
+  wireLightbox($('#detailBody'));
   wireVideoCards($('#detailBody'));
   // Quick actions in the hero (owner only)
   $('#detailBody').querySelectorAll('[data-da]').forEach((b) => b.addEventListener('click', () => {
@@ -3217,7 +3261,9 @@ function openDetail(id, list) {
   }));
   // Click a chip to filter by it
   $('#detailBody').querySelectorAll('[data-filt]').forEach((el) => el.addEventListener('click', () => { closeDetail(); applyQuickFilter(el.dataset.filt); }));
+  noteOpener(id);
   $('#detailModal').classList.remove('hidden');
+  focusSheet('#detailModal');
 }
 
 // Builds the detail modal's markup: a hero (lead photo, chips, price, quick
@@ -3316,6 +3362,7 @@ function closeDetail() {
     document.body.classList.remove('share-mode');
     try { history.replaceState(null, '', '/'); } catch { /* ignore */ }
   }
+  restoreOpener();
 }
 // Moves the detail modal to the previous (-1) or next (1) yoyo in detailList.
 function detailStep(dir) {
@@ -3729,6 +3776,7 @@ function openAdd() {
   $('#deleteBtn').classList.add('hidden');
   $('#saveAddAnotherBtn').classList.remove('hidden'); // only meaningful when adding
   $('#editNav').classList.add('hidden'); // no prev/next while adding a brand-new one
+  pendingVideos = [];
   renderPhotoStrip([]);
   renderVideoList([]);
   renderCustomFields({});
@@ -3736,6 +3784,7 @@ function openAdd() {
   syncTiles();
   setSaleType('cash');
   updateHero();
+  markFormClean();
   showModal();
 }
 
@@ -3770,6 +3819,7 @@ function openColorway(id) {
   syncTiles();
   updatePercentOff();
   updateHero();
+  markFormClean(); // the copied values aren't the user's own edits
   form.elements.color?.focus();
 }
 
@@ -3808,6 +3858,7 @@ function openEdit(id, fromDetail = false, list) {
   }
   $('#deleteBtn').classList.remove('hidden');
   $('#saveAddAnotherBtn').classList.add('hidden'); // editing an existing one
+  pendingVideos = [];
   renderPhotoStrip(y.photos);
   renderVideoList(y.videos);
   renderCustomFields(y.custom || {});
@@ -3815,7 +3866,8 @@ function openEdit(id, fromDetail = false, list) {
   syncTiles();
   setSaleType(y.trade_value != null ? 'trade' : 'cash');
   updateHero();
-  showModal();
+  markFormClean();
+  showModal(id);
 }
 
 // Live-updates the "% off" readout in the form as retail/paid change.
@@ -3933,9 +3985,7 @@ function renderPhotoStrip(photos) {
       movePhoto(pid, dir);
     })
   );
-  photoStrip.querySelectorAll('img[data-full]').forEach((img) =>
-    img.addEventListener('click', () => openLightbox(img.dataset.full))
-  );
+  wireLightbox(photoStrip);
   wirePhotoDragDrop();
 }
 
@@ -4040,7 +4090,38 @@ function collectCustom() {
   return out;
 }
 
-function showModal() { modal.classList.remove('hidden'); }
+function showModal(id) {
+  noteOpener(id);
+  modal.classList.remove('hidden');
+  focusSheet('#modal');
+}
+
+// ---- Unsaved changes ----
+// The form is compared with how it looked when it opened, rather than flagged on
+// every input event: tile picks don't fire one, and typing something and then
+// taking it back isn't a change. Photos and videos on an existing yoyo save the
+// moment they're added, so there is nothing of theirs to lose here.
+let formBaseline = '';
+function formSnapshot() {
+  return JSON.stringify([collectFormData(), $('#videoUrl').value.trim(), $('#videoTitle').value.trim(), pendingVideos]);
+}
+function markFormClean() { formBaseline = formSnapshot(); }
+
+// Every way the user can dismiss the form comes through here. closeModal()
+// itself never asks: it's also how the app closes the form after a delete or
+// a sign-out.
+async function requestCloseModal() {
+  // While a save is running the edits are already on their way.
+  if (!formSaving && formSnapshot() !== formBaseline) {
+    const gen = formGen;
+    const discard = await confirmDialog({
+      title: 'Discard your changes?', message: 'What you changed here hasn’t been saved.',
+      confirmText: 'Discard', cancelText: 'Keep editing', danger: true, focusCancel: true,
+    });
+    if (!discard || gen !== formGen) return;
+  }
+  closeModal();
+}
 function closeModal() {
   modal.classList.add('hidden');
   const id = editingId;
@@ -4049,6 +4130,7 @@ function closeModal() {
   editList = []; // next open re-derives the step list from its originating view
   // If the form was opened from the detail view, return to it.
   if (id && cameFromDetail) { cameFromDetail = false; openDetail(id); }
+  restoreOpener();
 }
 
 // ---- Form submit ----
@@ -4097,8 +4179,7 @@ form.addEventListener('submit', async (e) => {
   // A link left in the Videos box would otherwise vanish when the modal closes
   // — fold it into the save. If it's a bad link, stop here with the form (and
   // all its edits) intact, rather than silently discarding what was pasted.
-  const pendingVideo = editingId && $('#videoUrl') && $('#videoUrl').value.trim();
-  if (pendingVideo) {
+  if ($('#videoUrl').value.trim()) {
     const added = await addVideo();
     if (!added) {
       toast('Fix or clear the video link, then save again — nothing was lost.', 'error');
@@ -4110,6 +4191,8 @@ form.addEventListener('submit', async (e) => {
 
   const targetId = editingId; // capture now — editingId may be reassigned while we await below
   const isNew = !targetId;
+  const queued = pendingVideos;
+  let failedVideos = [];
   try {
     let saved;
     if (targetId) {
@@ -4125,11 +4208,16 @@ form.addEventListener('submit', async (e) => {
       // edit while this POST was in flight) — otherwise we'd silently redirect
       // that other, currently-open edit session onto this new yoyo's id.
       if (formGen === myGen) editingId = saved.id;
+      failedVideos = await sendQueuedVideos(saved.id, queued);
+      if (formGen === myGen) pendingVideos = [];
     }
     await loadAll();
     // The user may have closed this form, or moved on to editing something else,
     // while the save was in flight. The data's already saved either way — just
     // don't yank their current screen back to reflect this stale submission.
+    if (failedVideos.length) {
+      toast(`The yoyo is saved, but ${failedVideos.length === 1 ? 'a video link' : `${failedVideos.length} video links`} couldn’t be added: ${failedVideos[0].error}`, 'error');
+    }
     if (formGen !== myGen) return;
     if (isNew && another) {
       editingId = null;
@@ -4137,7 +4225,10 @@ form.addEventListener('submit', async (e) => {
       toast('Saved. Add the next one…', 'ok');
     } else if (isNew) {
       openEdit(editingId); // new yoyo: stay in the form to add photos right away
-      toast('Saved — add photos below, or close.', 'ok');
+      if (failedVideos.length) { // leave it in the box to fix
+        $('#videoUrl').value = failedVideos[0].url;
+        $('#videoTitle').value = failedVideos[0].title;
+      } else toast('Saved — add photos below, or close.', 'ok');
     } else {
       modal.classList.add('hidden');
       editingId = null;
@@ -4330,13 +4421,7 @@ function renderVideoList(videos) {
   const wrap = $('#videoList');
   if (!wrap) return;
   const list = videos || [];
-  $('#videoUrl').disabled = !editingId;
-  $('#videoTitle').disabled = !editingId;
-  $('#videoAddBtn').disabled = !editingId;
-  if (!editingId) {
-    wrap.innerHTML = '<p class="hint">Save first to start adding videos.</p>';
-    return;
-  }
+  if (!editingId) { renderPendingVideos(wrap); return; }
   wrap.innerHTML = list.length
     ? list.map((v) => `
       <div class="video-row" data-vid="${v.id}">
@@ -4354,11 +4439,59 @@ function renderVideoList(videos) {
   );
 }
 
+// A new yoyo has no id to attach videos to, so its links wait here until Save
+// has created it. Each is { url, title }.
+let pendingVideos = [];
+function renderPendingVideos(wrap) {
+  wrap.innerHTML = pendingVideos.length
+    ? pendingVideos.map((v, i) => `
+      <div class="video-row">
+        <span class="vr-main">
+          <span class="vr-title">${esc(v.title || 'Video link')}</span>
+          <span class="vr-url">${esc(v.url)}</span>
+        </span>
+        <button type="button" class="video-del" data-pending="${i}" title="Remove video" aria-label="Remove video">✕</button>
+      </div>`).join('') + '<p class="hint">Added when you save.</p>'
+    : '<p class="hint">Paste a YouTube or Instagram link below. It’s added when you save.</p>';
+  wrap.querySelectorAll('[data-pending]').forEach((btn) => btn.addEventListener('click', () => {
+    pendingVideos = pendingVideos.filter((_, i) => i !== Number(btn.dataset.pending));
+    renderPendingVideos(wrap);
+  }));
+}
+// A quick look at the address, so an obvious mistake shows up before saving. The
+// server still has the final say (parseVideoUrl in server.js).
+function isVideoSite(url) {
+  try {
+    const { hostname } = new URL(/^https?:\/\//i.test(url) ? url : `https://${url}`);
+    return /(^|\.)(youtube\.com|youtube-nocookie\.com|youtu\.be|instagram\.com)$/i.test(hostname);
+  } catch { return false; }
+}
+function queueVideo() {
+  const url = $('#videoUrl').value.trim();
+  if (!url) { toast('Paste a YouTube or Instagram link first.', 'error'); return false; }
+  if (!isVideoSite(url)) { toast('That isn’t a YouTube or Instagram link.', 'error'); return false; }
+  if (!pendingVideos.some((v) => v.url === url)) pendingVideos = [...pendingVideos, { url, title: $('#videoTitle').value.trim() }];
+  $('#videoUrl').value = '';
+  $('#videoTitle').value = '';
+  renderVideoList([]);
+  return true;
+}
+// Attaches queued links to a yoyo that now exists. Returns the ones that failed.
+async function sendQueuedVideos(id, videos) {
+  const failed = [];
+  for (const v of videos) {
+    try {
+      await api(`/api/yoyos/${id}/videos`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(v) });
+    } catch (err) { failed.push({ ...v, error: err.message }); }
+  }
+  return failed;
+}
+
 // Returns true when the link was added (or there was nothing to add) — the
 // form's submit handler uses this to fold a pending link into Save.
 async function addVideo() {
   if (demoGuard()) return false;
-  if (!editingId) { toast('Save the yoyo first, then add a video.', 'error'); return false; }
+  if (!editingId) return queueVideo();
   const url = $('#videoUrl').value.trim();
   if (!url) { toast('Paste a YouTube or Instagram link first.', 'error'); return false; }
   const target = editingId; // the sheet may move to another yoyo while this saves
@@ -4405,12 +4538,49 @@ $('#videoAddBtn').addEventListener('click', addVideo);
 );
 
 // ---- Lightbox ----
-function openLightbox(url) {
-  $('#lightboxImg').src = url;
+// Shows one photo full size. `list` is the set it belongs to, for ←/→ and the
+// Previous/Next buttons, which wrap around at the ends.
+let lightboxList = [];
+let lightboxAt = 0;
+let lightboxOpener = null;
+function openLightbox(url, list = [url]) {
+  lightboxList = list;
+  lightboxAt = Math.max(0, list.indexOf(url));
+  lightboxOpener = document.activeElement;
+  showLightboxPhoto();
   $('#lightbox').classList.remove('hidden');
+  $('#lightboxClose').focus({ preventScroll: true });
 }
-// Clicking anywhere on the lightbox (including the image) closes it.
-$('#lightbox').addEventListener('click', () => $('#lightbox').classList.add('hidden'));
+function showLightboxPhoto() {
+  const many = lightboxList.length > 1;
+  const place = `${lightboxAt + 1} of ${lightboxList.length}`;
+  $('#lightboxImg').src = lightboxList[lightboxAt];
+  $('#lightboxImg').alt = many ? `Photo ${place}` : 'Photo';
+  $('#lightboxCount').textContent = many ? place : '';
+  for (const sel of ['#lightboxPrev', '#lightboxNext', '#lightboxCount']) $(sel).classList.toggle('hidden', !many);
+}
+function lightboxStep(dir) {
+  const n = lightboxList.length;
+  if (n < 2) return;
+  lightboxAt = (lightboxAt + dir + n) % n;
+  showLightboxPhoto();
+}
+const lightboxOpen = () => !$('#lightbox').classList.contains('hidden');
+function closeLightbox() {
+  $('#lightbox').classList.add('hidden');
+  focusIfVisible(lightboxOpener);
+}
+// Makes every full-size photo inside `root` open the lightbox on that set.
+function wireLightbox(root) {
+  const imgs = [...root.querySelectorAll('img[data-full]')];
+  const list = imgs.map((img) => img.dataset.full);
+  imgs.forEach((img) => img.addEventListener('click', () => openLightbox(img.dataset.full, list)));
+}
+// Clicking anywhere on the lightbox (including the image) closes it, except on
+// Previous/Next.
+$('#lightbox').addEventListener('click', closeLightbox);
+$('#lightboxPrev').addEventListener('click', (e) => { e.stopPropagation(); lightboxStep(-1); });
+$('#lightboxNext').addEventListener('click', (e) => { e.stopPropagation(); lightboxStep(1); });
 
 // ---- CSV import ----
 $('#importBtn').addEventListener('click', () => $('#importInput').click());
@@ -4423,6 +4593,11 @@ $('#importInput').addEventListener('change', async (e) => {
     const r = await api('/api/import', { method: 'POST', body: fd });
     await loadAll();
     toast(`Import complete — added ${r.created}, updated ${r.updated}${r.skipped ? `, skipped ${r.skipped}` : ''}.`, 'ok');
+    const ignored = r.ignoredColumns || [];
+    if (ignored.length) {
+      const names = ignored.slice(0, 5).join(', ') + (ignored.length > 5 ? ` and ${ignored.length - 5} more` : '');
+      toast(`Not imported, because there is no matching field: ${names}. To keep a column, add a field with that name in Settings and import again.`, '', 9000);
+    }
   } catch (err) {
     toast('Import failed: ' + err.message, 'error');
   } finally {
@@ -4431,7 +4606,10 @@ $('#importInput').addEventListener('change', async (e) => {
 });
 
 // ---- Events: filters ----
-$('#search').addEventListener('input', (e) => { filters.q = e.target.value; view.page = 1; render(); });
+// The filter itself changes at once; only the redraw waits. So anything else
+// that renders meanwhile (clearing, a saved view) is never undone by it.
+const renderSearchSoon = debounce(() => { if (currentView === 'collection') render(); }, SEARCH_DELAY_MS);
+$('#search').addEventListener('input', (e) => { filters.q = e.target.value; view.page = 1; renderSearchSoon(); });
 $('#sort').addEventListener('change', (e) => { filters.sort = e.target.value; filters.sortDir = defaultDir(e.target.value); render(); });
 $('#sortDirBtn').addEventListener('click', () => { filters.sortDir = filters.sortDir === 'asc' ? 'desc' : 'asc'; render(); });
 $('#clearFilters').addEventListener('click', clearAllFilters);
@@ -4630,11 +4808,10 @@ $('#dataPanel').addEventListener('click', () => $('#dataPanel').classList.add('h
 document.querySelectorAll('[data-close]').forEach((el) =>
   el.addEventListener('click', (e) => {
     if (e.target !== el) return;
-    if (el.closest('#lightbox')) $('#lightbox').classList.add('hidden');
-    else if (el.closest('#settingsModal')) closeSettings();
+    if (el.closest('#settingsModal')) closeSettings();
     else if (el.closest('#loginModal')) closeLogin();
     else if (el.closest('#detailModal')) closeDetail();
-    else closeModal();
+    else requestCloseModal();
   })
 );
 document.addEventListener('keydown', (e) => {
@@ -4645,33 +4822,53 @@ document.addEventListener('keydown', (e) => {
     const s = $('#search'); if (s) { s.focus(); s.select(); }
     return;
   }
+  const arrow = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
+  // A photo open full size takes ←/→ for itself; the yoyo behind it stays put.
+  if (arrow && lightboxOpen()) { e.preventDefault(); lightboxStep(arrow); return; }
   // ←/→ steps through yoyos while the detail view is open (not while typing)
   const detailOpen = !$('#detailModal').classList.contains('hidden');
-  if (detailOpen && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) {
+  if (detailOpen && arrow && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) {
     e.preventDefault();
-    detailStep(e.key === 'ArrowRight' ? 1 : -1);
+    detailStep(arrow);
     return;
   }
   if (e.key !== 'Escape') return;
-  if (!$('#lightbox').classList.contains('hidden')) $('#lightbox').classList.add('hidden');
+  // Topmost first: one Escape closes one thing.
+  if (document.querySelector('.context-menu')) dismissCardMenu();
+  else if (lightboxOpen()) closeLightbox();
   else if (!$('#settingsModal').classList.contains('hidden')) closeSettings();
   else if (!$('#loginModal').classList.contains('hidden')) closeLogin();
-  else if (!modal.classList.contains('hidden')) closeModal();
+  else if (!modal.classList.contains('hidden')) requestCloseModal();
   else if (detailOpen) closeDetail();
+  else closePopovers();
 });
+
+// Closes any open toolbar popover and returns focus to the button that opened it.
+function closePopovers() {
+  document.querySelectorAll('.popover:not(.hidden)').forEach((panel) => {
+    panel.classList.add('hidden');
+    const btn = panel.parentElement.querySelector('[aria-expanded]');
+    if (btn) { btn.setAttribute('aria-expanded', 'false'); focusIfVisible(btn); }
+  });
+}
 
 // ---- Focus trap: keep Tab within the topmost open modal ----
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Tab') return;
-  const modals = [...document.querySelectorAll('.modal')].filter((m) => !m.classList.contains('hidden') && m.offsetParent !== null);
-  const top = modals[modals.length - 1];
+  // getClientRects, not offsetParent: that is always null for a fixed-position
+  // element, which every .modal is.
+  const modals = [...document.querySelectorAll('.modal')].filter((m) => m.getClientRects().length);
+  const top = lightboxOpen() ? $('#lightbox') : modals[modals.length - 1];
   if (!top) return;
   const f = [...top.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')]
-    .filter((el) => !el.disabled && el.offsetParent !== null);
+    .filter((el) => !el.disabled && el.getClientRects().length);
   if (!f.length) return;
   const first = f[0], last = f[f.length - 1];
-  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  const at = document.activeElement;
+  // Focus sits on the sheet itself right after it opens.
+  const outside = !top.contains(at) || at.classList.contains('modal-card');
+  if (e.shiftKey && (at === first || outside)) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && (at === last || outside)) { e.preventDefault(); first.focus(); }
 });
 
 // ---- Utils ----
@@ -4763,10 +4960,11 @@ function applySortVisibility() {
 $('#loginBtn').addEventListener('click', () => {
   $('#loginError').classList.add('hidden');
   $('#loginForm').reset();
+  noteOpener();
   $('#loginModal').classList.remove('hidden');
   $('#loginForm').password.focus();
 });
-function closeLogin() { $('#loginModal').classList.add('hidden'); }
+function closeLogin() { $('#loginModal').classList.add('hidden'); restoreOpener(); }
 
 $('#loginForm').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -4808,6 +5006,41 @@ $('#logoutBtn').addEventListener('click', async () => {
   await loadConfig();
   await loadAll();
 });
+
+// ---- CSV export / backup downloads ----
+// A plain link can't send the sign-in token, so inside another site's frame,
+// where the browser withholds the cookie, it gets "Log in to export". There the
+// file is fetched with the token instead. Where the cookie works the link is
+// left to the browser: it streams to disk, and a backup can be gigabytes.
+function saveAs(href, filename) {
+  const a = document.createElement('a');
+  a.href = href;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+async function downloadWithToken(url) {
+  const res = await fetch(url, { headers: authHeaders() });
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `Download failed (${res.status})`);
+  const name = (res.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/)?.[1] || url.split('/').pop();
+  const blobUrl = URL.createObjectURL(await res.blob());
+  saveAs(blobUrl, name);
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+}
+for (const sel of ['#exportBtn', '#backupBtn']) {
+  $(sel).addEventListener('click', async (e) => {
+    if (!authHeaders().Authorization) return; // not signed in with a token: an ordinary link
+    e.preventDefault();
+    const url = $(sel).getAttribute('href');
+    const cookieWorks = await fetch('/api/config').then((r) => r.json()).then((c) => c.isOwner).catch(() => false);
+    if (cookieWorks) { saveAs(url, ''); return; }
+    const status = progressToast('Preparing your download…');
+    try { await downloadWithToken(url); }
+    catch (err) { toast(err.message, 'error'); }
+    finally { status.done(); }
+  });
+}
 
 // ---- Backup / restore ----
 $('#restoreBtn').addEventListener('click', () => $('#restoreInput').click());
@@ -4902,10 +5135,12 @@ $('#settingsBtn').addEventListener('click', () => {
   syncDesignSeg();
   renderFieldList();
   resetAddFieldForm();
+  noteOpener();
   $('#settingsModal').classList.remove('hidden');
+  focusSheet('#settingsModal');
 });
 
-function closeSettings() { $('#settingsModal').classList.add('hidden'); }
+function closeSettings() { $('#settingsModal').classList.add('hidden'); restoreOpener(); }
 
 // Read-only mode. Saved server-side so it holds for every visitor and survives
 // a restart, and re-read through loadConfig so the whole UI repaints at once.
