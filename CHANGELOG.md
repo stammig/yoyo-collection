@@ -4,6 +4,12 @@ All notable changes to this project are documented here. Every commit that
 changes app behavior gets an entry — newest first.
 
 ## 2027-01-02
+- **Insurance catalog.** A printable list of what you own, with photos, serial
+  numbers, condition, purchase details, price paid and value, and the totals.
+  Open it from the ••• menu or from Insights, then print it or save it as a PDF.
+  Only the owner can open it.
+- **Add to a phone's home screen.** The site has an app icon and opens full
+  screen. There is no offline cache, so updates still show up right away.
 - **Fixes.**
   - Uploading photos to a yoyo that no longer exists doesn't leave the files
     behind on disk.

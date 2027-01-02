@@ -113,7 +113,7 @@ function confirmDialog({ title = 'Are you sure?', message = '', confirmText = 'C
 // closing the last one puts focus back on whatever opened the first. The chain
 // detail → edit → detail counts as one: `sheetOpener` is set by the first and
 // cleared when none is left.
-const SHEETS = ['#modal', '#detailModal', '#settingsModal', '#loginModal'];
+const SHEETS = ['#modal', '#detailModal', '#settingsModal', '#loginModal', '#catalogModal'];
 let sheetOpener = null; // { el, id }: the element, and the yoyo it stood for
 function focusIfVisible(el) {
   if (!el || el === document.body || !el.isConnected || !el.getClientRects().length) return false;
@@ -3563,7 +3563,8 @@ function portfolioHTML(owned, soldYoyos, totalPaid, recovered) {
   const notes = ['Value uses market value when set, then retail, then price paid.'];
   if (unpaid) notes.push(`Value vs. paid leaves out ${plural(unpaid, 'yoyo')} with no price paid.`);
   if (soldYoyos.length) notes.push(`Net spend is after ${money0(recovered)} back from ${plural(soldYoyos.length, 'sale')}.`);
-  return insightCard('Portfolio & net spend', `<div class="metrics-grid">${cards}</div><p class="insight-foot">${esc(notes.join(' '))}</p>`);
+  return insightCard('Portfolio & net spend', `<div class="metrics-grid">${cards}</div><p class="insight-foot">${esc(notes.join(' '))}</p>` +
+    '<button type="button" class="btn btn-ghost btn-sm catalog-open-btn" data-catalog>Insurance catalog…</button>');
 }
 // Yoyos still owned, by the year they were bought. Empty years in between stay
 // in, so gaps show as gaps.
@@ -3683,8 +3684,102 @@ function renderInsights() {
   };
   wrap.querySelectorAll('[data-arr]').forEach((el) => onActivate(el, () => openDetail(Number(el.dataset.arr))));
   wrap.querySelectorAll('[data-filt]').forEach((el) => onActivate(el, () => applyQuickFilter(el.dataset.filt)));
+  wrap.querySelector('[data-catalog]')?.addEventListener('click', openCatalog);
   wireRoulette(wrap);
   wireGeometryMap(wrap);
+}
+
+// ---- Insurance catalog (owner only) ----
+// A printable record of what is owned and what it is worth. The sheet shows the
+// page itself; the @media print rules in styles.css print only that page. The
+// server never sends prices to a visitor, whatever this view does.
+function catalogItems(owned, withOnOrder) {
+  const name = (y) => `${y.brand} ${y.model} ${y.color}`;
+  return owned.filter((y) => y.in_hand || withOnOrder)
+    .sort((a, b) => name(a).localeCompare(name(b), undefined, { sensitivity: 'base', numeric: true }));
+}
+function catalogTotals(items) {
+  return {
+    count: items.length,
+    paid: items.reduce((a, y) => a + (y.paid ?? 0), 0),
+    value: items.reduce((a, y) => a + (estValueOf(y) ?? 0), 0),
+    unvalued: items.filter((y) => estValueOf(y) == null).length,
+    unpaid: items.filter((y) => y.paid == null).length,
+  };
+}
+function catalogHTML(items, { owner = '', date = '', photos = true } = {}) {
+  const t = catalogTotals(items);
+  const line = (parts) => { const s = parts.filter(Boolean).map(esc).join(' · '); return s ? `<div>${s}</div>` : ''; };
+  const rows = items.map((y, i) => {
+    const p = y.photos?.[0];
+    // Not loading="lazy": a photo that was never scrolled to would print blank.
+    const img = p ? `<img src="${esc(p.thumbUrl || p.url)}" alt="" data-fallback="${esc(p.url)}">` : '';
+    const value = estValueOf(y);
+    const basis = y.market_value != null ? 'Estimate' : y.retail != null ? 'Retail' : 'Price paid';
+    return `<tr>
+      <td class="cat-n">${i + 1}</td>
+      ${photos ? `<td class="cat-photo">${img}</td>` : ''}
+      <td><strong>${esc(`${y.brand} ${y.model}`.trim() || 'Unnamed yoyo')}</strong>
+        ${line([y.color])}${line([y.body_material, y.edition, y.serial_number && `Serial ${y.serial_number}`, y.signature])}</td>
+      <td>${esc(y.condition)}${y.in_hand ? '' : '<div>On order</div>'}</td>
+      <td>${esc(y.purchase_date)}${line([y.seller])}</td>
+      <td class="cat-num">${y.paid == null ? '—' : money(y.paid)}</td>
+      <td class="cat-num cat-value">${value == null ? '—' : `${money(value)} <small>${basis}</small>`}</td>
+    </tr>`;
+  }).join('');
+  const notes = [
+    'Value is the owner’s estimate when there is one, then the retail price, then the price paid. It is not an appraisal.',
+    t.unvalued ? `Total value leaves out ${plural(t.unvalued, 'yoyo')} with no price on record.` : '',
+    t.unpaid ? `Total paid leaves out ${plural(t.unpaid, 'yoyo')} with no price paid.` : '',
+  ].filter(Boolean).join(' ');
+  return `<header class="cat-head">
+      <div><h1>Yoyo collection</h1><p>${[owner, date && `Prepared ${date}`].filter(Boolean).map(esc).join(' · ')}</p></div>
+      <dl><div><dt>Yoyos</dt><dd>${t.count}</dd></div><div><dt>Total paid</dt><dd>${money(t.paid)}</dd></div><div><dt>Total value</dt><dd>${money(t.value)}</dd></div></dl>
+    </header>
+    <table class="cat-table">
+      <thead><tr><th>#</th>${photos ? '<th>Photo</th>' : ''}<th>Yoyo</th><th>Condition</th><th>Purchased</th><th class="cat-num">Paid</th><th class="cat-num">Value</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+    <p class="cat-note">${notes}</p>`;
+}
+let titleBeforeCatalog = '';
+function renderCatalog() {
+  $('#catalogPaper').innerHTML = catalogHTML(catalogItems(ownedYoyos(), $('#catalogOnOrder').checked), {
+    owner: $('#catalogOwner').value.trim(),
+    date: new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }),
+    photos: $('#catalogPhotos').checked,
+  });
+}
+function openCatalog() {
+  if (!isOwnerState) return;
+  noteOpener();
+  closePopovers();
+  renderCatalog();
+  // Browsers offer the page's title as the PDF's file name.
+  titleBeforeCatalog = document.title;
+  document.title = `Yoyo insurance catalog ${localDay()}`;
+  document.body.classList.add('catalog-open');
+  $('#catalogModal').classList.remove('hidden');
+  focusSheet('#catalogModal');
+}
+function closeCatalog() {
+  $('#catalogModal').classList.add('hidden');
+  document.body.classList.remove('catalog-open');
+  document.title = titleBeforeCatalog;
+  restoreOpener();
+}
+// Prints once every photo has loaded or failed for good (its full-size fallback
+// too), but doesn't wait forever for one that never arrives.
+async function printCatalog() {
+  const btn = $('#catalogPrint');
+  btn.disabled = true;
+  const settled = (img) => img.complete && (img.naturalWidth || img.dataset.fellBack);
+  const giveUp = Date.now() + 15_000;
+  while (Date.now() < giveUp && ![...document.querySelectorAll('#catalogPaper img')].every(settled)) {
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  btn.disabled = false;
+  if (!$('#catalogModal').classList.contains('hidden')) window.print();
 }
 
 // ---- Detail (read-only) modal ----
@@ -5303,6 +5398,7 @@ document.addEventListener('keydown', (e) => {
   else if (lightboxOpen()) closeLightbox();
   else if (!$('#settingsModal').classList.contains('hidden')) closeSettings();
   else if (!$('#loginModal').classList.contains('hidden')) closeLogin();
+  else if (!$('#catalogModal').classList.contains('hidden')) closeCatalog();
   else if (!modal.classList.contains('hidden')) requestCloseModal();
   else if (detailOpen) closeDetail();
   else closePopovers();
@@ -5508,6 +5604,12 @@ for (const sel of ['#exportBtn', '#backupBtn']) {
     finally { status.done(); }
   });
 }
+
+// ---- Insurance catalog ----
+$('#catalogBtn').addEventListener('click', openCatalog);
+$('#catalogPrint').addEventListener('click', printCatalog);
+$('#catalogModal').querySelectorAll('[data-close]').forEach((el) => el.addEventListener('click', closeCatalog));
+for (const sel of ['#catalogOwner', '#catalogPhotos', '#catalogOnOrder']) $(sel).addEventListener('input', renderCatalog);
 
 // ---- Backup / restore ----
 $('#restoreBtn').addEventListener('click', () => $('#restoreInput').click());
