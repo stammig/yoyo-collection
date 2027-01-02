@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { stringify } from 'csv-stringify/sync';
 import { parse } from 'csv-parse/sync';
 import { ZipArchive } from 'archiver';
+import { mountCases, readCases, replaceCases } from './cases.js';
 import { track as trackPackage, configuredCarriers } from './carriers.js';
 import { DAY_FIELDS, normalizeDay, localDayStamp } from './dates.js';
 import { canonicalCondition, canonicalComposition } from './vocab.js';
@@ -519,7 +520,19 @@ app.use('/uploads', (req, res, next) => {
   res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox");
   next();
 }, express.static(UPLOAD_DIR, { maxAge: '365d', immutable: true, dotfiles: 'ignore' }));
-app.use(express.static(path.join(__dirname, 'public')));
+
+// The page, read once: it only changes when the app is updated, which restarts
+// it. Its scripts and styles are linked with their content hash, because some
+// hosts (LiteSpeed on cPanel) serve public/ themselves with a long cache. An
+// old script running in the new page would break it until that cache expired.
+const PUBLIC_DIR = path.join(__dirname, 'public');
+const indexHtml = fs.readFileSync(path.join(PUBLIC_DIR, 'index.html'), 'utf8')
+  .replace(/((?:src|href)="(\/[^"?]+\.(?:js|css)))"/g, (_, attr, file) => {
+    const hash = crypto.createHash('sha256').update(fs.readFileSync(path.join(PUBLIC_DIR, file))).digest('hex');
+    return `${attr}?v=${hash.slice(0, 12)}"`;
+  });
+app.get(['/', '/index.html'], (_req, res) => res.set('Cache-Control', 'no-cache').type('html').send(indexHtml));
+app.use(express.static(PUBLIC_DIR));
 
 // ---- Shareable per-yoyo page (/y/:id) ----
 // Serves the SPA but with per-yoyo Open Graph / Twitter tags injected into the
@@ -538,11 +551,8 @@ function requestBaseUrl(req) {
   return `${proto === 'https' ? 'https' : 'http'}://${req.get('host')}`;
 }
 
-// Read once: it only changes when the app is updated, which restarts it.
-const indexHtml = fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8');
-
 app.get('/y/:id', (req, res) => {
-  res.type('html');
+  res.set('Cache-Control', 'no-cache').type('html');
   const row = db.prepare('SELECT * FROM yoyos WHERE id = ? AND deleted_at IS NULL').get(req.params.id);
   // Unknown, deleted, Sold or a private wishlist — just load the app. A link preview is fetched by
   // a chat app's bot, never the owner, so it only ever shows the public view.
@@ -1633,6 +1643,9 @@ app.get('/api/check-update', async (req, res) => {
   }
 });
 
+// ---- API: display cases (owner-only; see cases.js) ----
+mountCases(app, db, { isOwner });
+
 // ---- API: site settings (key/value; e.g. For Sale shipping notes) ----
 // Only these keys are readable/writable through the API.
 // public_insights: '1' shares the playful Insights sections with visitors.
@@ -2229,7 +2242,7 @@ app.delete('/api/restore/uploads/:id', (req, res) => {
 //     "<UUID>.jpg" photo names. The photo bytes follow one by one through
 //     /api/sync/photos, so restore must leave existing photo files alone and
 //     keep photo rows whose file hasn't arrived yet.
-// Tables a backup doesn't have (videos, field_defs, settings) are kept as they
+// Tables a backup doesn't have (videos, field_defs, settings, cases) are kept as they
 // are on the site rather than wiped.
 const RESTORE_MAX_ENTRIES = 200_000;
 const RESTORE_EXTRACT_MAX = Number(process.env.RESTORE_EXTRACT_MAX_MB || 16384) * 1024 * 1024;
@@ -2255,7 +2268,7 @@ async function restoreFromZip(zipPath, res) {
 
   // Open the backup DB from a temp file (read-only) and copy its rows in.
   const tmp = path.join(SCRATCH_DIR, `yoyo-restore-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.db`);
-  let yoyoRows, photoRows, videoRows = [], fieldRows = null, settingRows = null, backupHasVideos = false, backupHasWishlist = false;
+  let yoyoRows, photoRows, videoRows = [], fieldRows = null, settingRows = null, backupHasVideos = false, backupHasWishlist = false, caseRows = null;
   try {
     await extractEntry(zipPath, dbEntry, tmp);
     const src = openDatabase(tmp, { readOnly: true });
@@ -2269,6 +2282,7 @@ async function restoreFromZip(zipPath, res) {
       settingRows = src.prepare(`SELECT key, value FROM settings WHERE key IN (${RESTORABLE_SETTINGS.map(() => '?').join(',')})`).all(...RESTORABLE_SETTINGS);
     }
     backupHasVideos = tables.has('videos');
+    caseRows = readCases(src, tables);
     src.close();
   } catch (err) {
     return res.status(400).json({ error: `Could not read backup database: ${err.message}` });
@@ -2390,6 +2404,8 @@ async function restoreFromZip(zipPath, res) {
         const put = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
         for (const r of settingRows) put.run(r.key, String(r.value ?? ''));
       }
+      // No cases in the backup (an app publish, or an older backup): the site's stay.
+      if (caseRows) replaceCases(db, caseRows);
       // Every row gets a fresh change-feed position above anything a device has
       // already seen, so sync clients re-pull the whole (replaced) collection.
       for (const row of db.prepare('SELECT id FROM yoyos ORDER BY updated_at, id').all()) {

@@ -119,6 +119,27 @@ CREATE TABLE IF NOT EXISTS videos (
 CREATE INDEX IF NOT EXISTS idx_videos_yoyo ON videos(yoyo_id);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_videos_uuid ON videos(uuid);
 
+-- Display cases: pictures of a real case or shelf, with a fixed number of slots.
+CREATE TABLE IF NOT EXISTS cases (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  name        TEXT NOT NULL,
+  slots       INTEGER NOT NULL DEFAULT 12,  -- 12 | 24 (see CASE_SIZES in cases.js)
+  created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- Which yoyo sits in which slot. Keyed by yoyos.uuid (always lower-cased here),
+-- with no foreign key to yoyos: a publish from the Apple app deletes and
+-- re-creates every yoyo with new ids, and its slots must still be there
+-- afterwards. Reads join on yoyos that are still owned, so a row whose yoyo is
+-- gone is simply an empty slot. One yoyo can only be in one place.
+CREATE TABLE IF NOT EXISTS case_items (
+  case_id     INTEGER NOT NULL,
+  slot        INTEGER NOT NULL,             -- 0-based, left to right, top to bottom
+  yoyo_uuid   TEXT NOT NULL UNIQUE,
+  PRIMARY KEY (case_id, slot),
+  FOREIGN KEY (case_id) REFERENCES cases(id) ON DELETE CASCADE
+);
+
 -- Site-wide key/value settings (e.g. the For Sale shipping notes).
 CREATE TABLE IF NOT EXISTS settings (
   key   TEXT PRIMARY KEY,
