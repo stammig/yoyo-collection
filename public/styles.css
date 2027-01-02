@@ -728,6 +728,68 @@ body.read-only .card-actions { display: none; }
 .yotd-specs { color: var(--muted); font-size: 0.85rem; margin-top: 8px; font-variant-numeric: tabular-nums; }
 @media (max-width: 520px) { .yotd-media { width: 88px; height: 88px; } .yotd-name { font-size: 1.15rem; } }
 
+/* ---- Insights: archetype, roulette, trivia, milestones ---- */
+.archetype { display: flex; align-items: center; gap: 18px; margin-bottom: 22px; }
+.archetype-badge { width: 64px; height: 64px; flex: none; border-radius: 50%; background: var(--accent); color: var(--on-accent); display: inline-flex; align-items: center; justify-content: center; }
+.archetype-badge svg { width: 30px; height: 30px; }
+.archetype-title { font-family: var(--font-heading); font-weight: 400; font-size: 1.9rem; line-height: 1.1; margin: 3px 0 5px; }
+.archetype-sub { color: var(--muted); font-size: 0.92rem; margin: 0; max-width: 60ch; }
+
+.insight-duo { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-bottom: 26px; }
+.insight-duo > * { margin-bottom: 0; min-width: 0; }
+@media (max-width: 860px) { .insight-duo { grid-template-columns: 1fr; } }
+.roulette { background: var(--surface); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); padding: 16px 18px; display: flex; flex-direction: column; gap: 11px; }
+.roulette-moods { display: flex; flex-wrap: wrap; gap: 6px; }
+.roulette-face { display: flex; align-items: center; gap: 12px; min-height: 56px; }
+.roulette-thumb { width: 56px; height: 56px; flex: none; border-radius: 50%; object-fit: cover; background: var(--surface-3); display: block; }
+.roulette-name { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.roulette-prompt { color: var(--muted); font-size: 0.87rem; margin: 0; }
+.roulette-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; }
+.roulette.spinning .roulette-thumb { animation: roulette-spin 0.35s linear infinite; }
+.roulette.spinning .roulette-name { opacity: 0.55; }
+@keyframes roulette-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .roulette.spinning .roulette-thumb { animation: none; } }
+
+.trivia { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 18px 26px; }
+.trivia-label { color: var(--muted); font-size: 0.8rem; }
+.trivia-value { font-family: var(--font-heading); font-size: 1.5rem; line-height: 1.2; margin: 2px 0 4px; }
+.trivia-text { font-size: 0.87rem; line-height: 1.4; }
+
+.milestones { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 18px 10px; }
+.milestone { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 3px; }
+.milestone-icon { width: 50px; height: 50px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 4px; border: 2px dashed var(--border-strong); color: var(--faint); }
+.milestone-icon svg { width: 22px; height: 22px; }
+.milestone.earned .milestone-icon { border: none; background: var(--gold); color: var(--text); }
+.milestone-name { font-size: 0.82rem; font-weight: 600; line-height: 1.25; }
+.milestone:not(.earned) .milestone-name { color: var(--muted); }
+.milestone-state { font-size: 0.75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.insight-foot { color: var(--muted); font-size: 0.8rem; margin: 12px 0 0; }
+.metrics-grid + .insight-foot { margin-top: -12px; }
+
+/* ---- Insights: geometry map ---- */
+.scatter-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.scatter-head h3 { margin-bottom: 0; }
+.scatter-plot { position: relative; max-width: 860px; margin: 0 auto; }
+.scatter-svg { display: block; width: 100%; height: auto; }
+.scatter-svg.on-point { cursor: pointer; }
+.scatter-grid { stroke: var(--separator); stroke-width: 1; }
+.scatter-tick, .scatter-axis, .scatter-avg-label { font-size: 11px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+.scatter-avg { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.scatter-avg-label { fill: var(--text); font-weight: 600; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; }
+.scatter-pt { stroke: var(--surface); stroke-width: 1.5; outline: none; }
+.scatter-pt.hot { stroke: var(--text); stroke-width: 2; }
+.scatter-tip { position: absolute; z-index: 2; pointer-events: none; width: max-content; max-width: 240px; background: var(--text); color: var(--bg); border-radius: 10px; padding: 7px 11px; font-size: 0.8rem; line-height: 1.35; }
+.scatter-tip strong, .scatter-tip span { display: block; }
+.scatter-foot { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 10px; font-size: 0.8rem; }
+.scatter-key { display: inline-flex; align-items: center; gap: 6px; }
+.scatter-key svg { width: 15px; height: 15px; }
+.scatter-left { color: var(--muted); margin-left: auto; }
+
+/* Brand bars filter the Collection; standout rows open the yoyo. */
+.bar-row[data-filt] { cursor: pointer; border-radius: 6px; }
+.bar-row[data-filt]:hover .bar-name { text-decoration: underline; }
+.bar-row[data-filt]:focus-visible, .standout-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
 /* ---- Gallery (image wall) ---- */
 .gallery-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 16px; }
 .gallery-bar .btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
@@ -788,6 +850,7 @@ body.read-only .card-actions { display: none; }
 .dleg-name { font-weight: 600; color: var(--text); }
 .dleg-val { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
+.histo { padding-top: 12px; } /* room for the tallest bar's count */
 .histo-bars { display: flex; align-items: flex-end; gap: 9px; height: 116px; }
 .histo-col { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 7px; height: 100%; }
 .histo-track { flex: 1; width: 100%; display: flex; align-items: flex-end; min-height: 0; }
